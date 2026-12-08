@@ -8,6 +8,15 @@ All notable changes to Kagero are documented here. The format follows
 
 ### Changed
 
+- **Kagero is now made by Kagi Studio** (formerly Onibi Lab): the About window, the
+  start screen, the installer, Apps & features, the program's file details, the Kagero
+  Pixel font's name fields (the glyphs are unchanged), the plugins and the docs.
+- **Your data moves with it.** Settings, autosave copies, themes, plugins and the log
+  are now in `%APPDATA%\KagiStudio\Kagero`. On its first start, Kagero moves the old
+  `%APPDATA%\OnibiLab\Kagero` folder there by itself. If that isn't possible (for
+  example while an older Kagero is still open), it keeps using the old folder and tries
+  again next time, so nothing goes missing. If you go back to 0.4.3 or older after the
+  move, that version starts with default settings; your data is still in the new folder.
 - **Documentation lives on GitHub now.** The GitBook site is gone: the `docs/` folder is
   plain Markdown that reads directly on GitHub, with a full table of contents on the
   [documentation home](docs/README.md). Notes and tips use GitHub's callouts, tabbed

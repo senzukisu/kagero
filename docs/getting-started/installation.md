@@ -124,8 +124,8 @@ The public key is also in [`kagero.pub`](https://github.com/senzukisu/kagero/blo
 
 | What | Where |
 |------|-------|
-| Settings | `%APPDATA%\OnibiLab\Kagero\config.json` |
-| Log file | `%APPDATA%\OnibiLab\Kagero\kagero.log` |
+| Settings | `%APPDATA%\KagiStudio\Kagero\config.json` |
+| Log file | `%APPDATA%\KagiStudio\Kagero\kagero.log` |
 | Previous version after an update | `<install folder>\.kagero-backup\` |
 
 ## Uninstall
@@ -134,10 +134,10 @@ The public key is also in [`kagero.pub`](https://github.com/senzukisu/kagero/blo
   Kagero and choose **Uninstall** (or run `uninstall.exe` in Kagero's folder). This
   removes the program, its shortcuts and its "Installed apps" entry. **Your data is
   kept:** projects, settings, palettes, themes, plugins and autosave copies in
-  `%APPDATA%\OnibiLab\Kagero`. Files you put into Kagero's folder yourself stay too.
+  `%APPDATA%\KagiStudio\Kagero`. Files you put into Kagero's folder yourself stay too.
 * **Portable:** delete the Kagero folder.
 
-To remove your settings and other data too, delete `%APPDATA%\OnibiLab\Kagero` by
+To remove your settings and other data too, delete `%APPDATA%\KagiStudio\Kagero` by
 hand. Your `.kgr` projects stay wherever you saved them.
 
 To build Kagero yourself, see [Contributing](../developers/contributing.md).

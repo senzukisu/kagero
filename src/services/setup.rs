@@ -13,7 +13,7 @@
 //!   an entry in "Apps & features" (HKCU, no admin).
 //!
 //! Uninstalling removes exactly those files, shortcuts and the entry. It **never**
-//! touches the user's data in `%APPDATA%\OnibiLab\Kagero` (settings, palettes,
+//! touches the user's data in `%APPDATA%\KagiStudio\Kagero` (settings, palettes,
 //! themes, plugins, autosave copies) or files the user put into the install folder.
 
 use std::fs;
@@ -306,7 +306,7 @@ pub fn registry_values(dir: &Path, version: &str) -> Vec<(&'static str, String)>
     vec![
         ("DisplayName", "Kagero".to_owned()),
         ("DisplayVersion", version.to_owned()),
-        ("Publisher", "Onibi Lab".to_owned()),
+        ("Publisher", "Kagi Studio".to_owned()),
         ("InstallLocation", dir.display().to_string()),
         ("DisplayIcon", format!("{},0", exe.display())),
         (

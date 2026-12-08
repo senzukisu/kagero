@@ -145,7 +145,7 @@ editing continues.
 * Background work never blocks the editor: the export job finishes with an error even
   if its thread panics, a plugin or autosave thread that stops is reported as an error,
   and on exit Kagero waits for Discord at most 1.5 s.
-* Logs: `%APPDATA%\OnibiLab\Kagero\kagero.log`. Opening, saving and exporting log the
+* Logs: `%APPDATA%\KagiStudio\Kagero\kagero.log`. Opening, saving and exporting log the
   file path, and failures log the path with the reason.
 
 ## Extending

@@ -316,7 +316,7 @@ impl eframe::App for SetupApp {
                                 .color(theme::text_primary()),
                         );
                         ui.label(
-                            egui::RichText::new("Pixel-art and animation editor by Onibi Lab")
+                            egui::RichText::new("Pixel-art and animation editor by Kagi Studio")
                                 .color(theme::text_secondary()),
                         );
                     });

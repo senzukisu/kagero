@@ -128,7 +128,7 @@ fn built(name: &str, dark: bool, hex: [u32; 17]) -> Theme {
     }
 }
 
-/// Kagero's built-in themes (original color work by Onibi Lab).
+/// Kagero's built-in themes (original color work by Kagi Studio).
 pub fn builtins() -> Vec<Theme> {
     vec![
         Theme {

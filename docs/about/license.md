@@ -3,7 +3,7 @@
 Kagero's source code is released under the **MIT License** —
 [full text](https://github.com/senzukisu/kagero/blob/main/LICENSE).
 
-Copyright © 2026 Senzuki / Onibi Lab.
+Copyright © 2026 Senzuki / Kagi Studio.
 
 ## Third-party components
 
@@ -19,5 +19,5 @@ About window).
 
 * egui bundles the Ubuntu-Light, Hack, Noto Emoji and emoji-icon fonts (Ubuntu Font
   Licence 1.0, MIT, SIL OFL 1.1).
-* Kagero's icons, logo and the Kagero Pixel font are original work by Onibi Lab (MIT).
+* Kagero's icons, logo and the Kagero Pixel font are original work by Kagi Studio (MIT).
 * Kagero is not affiliated with Aseprite, Igara Studio or Discord.

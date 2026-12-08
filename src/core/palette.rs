@@ -1,6 +1,6 @@
 //! Named color palettes, including Kagero's built-in sets.
 //!
-//! All built-in palettes are original work by Onibi Lab (MIT, like the rest of Kagero);
+//! All built-in palettes are original work by Kagi Studio (MIT, like the rest of Kagero);
 //! none is copied from another editor or palette collection.
 
 use serde::{Deserialize, Serialize};

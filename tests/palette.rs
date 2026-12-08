@@ -305,3 +305,43 @@ fn shortcut_changes_round_trip_and_bad_files_are_bounded() {
     std::fs::write(&path, serde_json::json!({ "shortcuts": huge }).to_string()).unwrap();
     assert!(Config::load(&path).shortcuts.is_empty());
 }
+
+#[test]
+fn data_from_kagero_0_4_3_moves_to_the_new_studio_folder() {
+    let appdata = temp_dir("studio-move");
+    let old = appdata.join("OnibiLab").join("Kagero");
+    let new = appdata.join("KagiStudio").join("Kagero");
+    std::fs::create_dir_all(old.join("themes")).expect("old data");
+    std::fs::write(old.join("config.json"), "{}").expect("old settings");
+
+    // Before the move, the old folder is the one in use: nothing seems lost.
+    assert_eq!(Config::data_dir_in(&appdata), old);
+    assert_eq!(
+        Config::move_old_data(&appdata).expect("move"),
+        Some(new.clone())
+    );
+    assert!(new.join("config.json").exists() && new.join("themes").is_dir());
+    assert!(
+        !appdata.join("OnibiLab").exists(),
+        "the empty old folder is removed"
+    );
+    assert_eq!(Config::data_dir_in(&appdata), new);
+    // Nothing more to move.
+    assert_eq!(Config::move_old_data(&appdata).expect("again"), None);
+
+    // If both exist (an older Kagero ran again), the new folder wins and the old one
+    // is left alone, including anything else in OnibiLab.
+    std::fs::create_dir_all(&old).expect("old again");
+    std::fs::write(appdata.join("OnibiLab").join("other.txt"), "x").expect("other");
+    assert_eq!(Config::move_old_data(&appdata).expect("both"), None);
+    assert_eq!(Config::data_dir_in(&appdata), new);
+    assert!(old.exists());
+
+    // A fresh install uses the new folder.
+    let fresh = temp_dir("studio-fresh");
+    assert_eq!(
+        Config::data_dir_in(&fresh),
+        fresh.join("KagiStudio").join("Kagero")
+    );
+    assert_eq!(Config::move_old_data(&fresh).expect("fresh"), None);
+}

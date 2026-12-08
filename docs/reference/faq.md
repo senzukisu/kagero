@@ -15,7 +15,7 @@ signature — see [Verify the download](../getting-started/installation.md#verif
 <summary>Kagero doesn't start, or the window stays black.</summary>
 
 Kagero needs OpenGL 2.0 or newer — update your graphics driver. If it still fails,
-attach `%APPDATA%\OnibiLab\Kagero\kagero.log` to an issue.
+attach `%APPDATA%\KagiStudio\Kagero\kagero.log` to an issue.
 
 </details>
 
@@ -98,7 +98,7 @@ No. Everything works offline; update checks and Discord Rich Presence are option
 
 <summary>Is Kagero related to Aseprite?</summary>
 
-No. Kagero is an independent project by Onibi Lab. It follows the general workflow of
+No. Kagero is an independent project by Kagi Studio. It follows the general workflow of
 sprite editors, but its code, design, icons and font are its own.
 
 </details>

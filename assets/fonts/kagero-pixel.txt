@@ -1,4 +1,4 @@
-# Kagero Pixel — glyph source (original work by Onibi Lab, MIT License).
+# Kagero Pixel — glyph source (original work by Kagi Studio, MIT License).
 #
 # Build: python scripts/build-font.py  →  assets/fonts/KageroPixel.ttf
 #

@@ -20,7 +20,7 @@
 <br>
 
 Kagero ("heat haze") is a small, fast desktop editor for pixel art and frame-by-frame
-animation by **Onibi Lab**. Draw on a pixel-exact canvas, animate with a timeline and
+animation by **Kagi Studio**. Draw on a pixel-exact canvas, animate with a timeline and
 onion skin, and export PNGs, GIFs, WebPs and sprite sheets for your game engine. It runs
 offline and needs no account.
 
@@ -99,10 +99,10 @@ The code, its layers and the file formats are described in the
 
 ## About
 
-Kagero is developed by Onibi Lab with help from AI assistants, as explained in
+Kagero is developed by Kagi Studio with help from AI assistants, as explained in
 [How Kagero is made](docs/about/ai-assistance.md). Its code, icons and the Kagero Pixel
 font are released under the [MIT License](LICENSE); third-party components are listed in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Kagero is not affiliated with
 Aseprite, Igara Studio or Discord.
 
-<div align="center"><sub>© 2026 Onibi Lab</sub></div>
+<div align="center"><sub>© 2026 Kagi Studio</sub></div>

@@ -85,7 +85,7 @@ tested and may change in a later version; your projects are never affected.
 While a document has unsaved changes, Kagero writes a copy of it every **2 minutes**.
 You can change the interval (1–60 minutes) or turn autosave off in Settings → General.
 
-* Copies go to `%APPDATA%\OnibiLab\Kagero\recovery`, never next to or over your
+* Copies go to `%APPDATA%\KagiStudio\Kagero\recovery`, never next to or over your
   project (**Open Recovery Folder** shows them).
 * A copy is deleted when you save, or when you close the document on purpose.
 * If Kagero closes unexpectedly, the next start lists every copy with its name, original
@@ -150,7 +150,7 @@ and **Connect / Retry** / **Disconnect** with a live connection status.
 
 ## Where settings are stored
 
-`%APPDATA%\OnibiLab\Kagero\config.json` — recent files, palettes, layout, onion skin,
+`%APPDATA%\KagiStudio\Kagero\config.json` — recent files, palettes, layout, onion skin,
 preview timing, export, shortcuts, experimental, autosave, theme, enabled plugins,
 update and Discord preferences. Deleting it resets everything; a damaged file is ignored
 and replaced with defaults.

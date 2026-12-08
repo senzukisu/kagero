@@ -4,7 +4,7 @@
   "id": "kagero.color-tools",
   "name": "Color Tools",
   "version": "1.0.0",
-  "author": "Onibi Lab",
+  "author": "Kagi Studio",
   "description": "Recolor quickly: replace one color with another, shift hues, lighten or darken, and pick the most used color. Works on the selection, or the whole layer without one.",
   "commands": [
     { "id": "replace-color", "title": "Replace Primary with Secondary" },

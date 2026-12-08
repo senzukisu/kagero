@@ -16,8 +16,8 @@ fn main() {
     res.set_icon("assets/kagero.ico")
         .set("ProductName", "Kagero")
         .set("FileDescription", "Kagero")
-        .set("CompanyName", "Onibi Lab")
-        .set("LegalCopyright", "MIT License · Onibi Lab");
+        .set("CompanyName", "Kagi Studio")
+        .set("LegalCopyright", "MIT License · Kagi Studio");
     if let Err(e) = res.compile() {
         println!("cargo:warning=no Windows icon/version resource (rc.exe not found?): {e}");
     }

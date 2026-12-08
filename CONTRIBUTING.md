@@ -1,6 +1,6 @@
 # Contributing to Kagero
 
-Thanks for helping! Kagero is developed by Onibi Lab and welcomes issues and pull requests.
+Thanks for helping! Kagero is developed by Kagi Studio and welcomes issues and pull requests.
 
 ## Before you start
 

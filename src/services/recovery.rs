@@ -1,7 +1,7 @@
 //! Autosave and crash recovery.
 //!
 //! While a document has unsaved changes, Kagero writes a copy of it into a recovery
-//! folder (`%APPDATA%\OnibiLab\Kagero\recovery`) — never next to, or over, the
+//! folder (`%APPDATA%\KagiStudio\Kagero\recovery`) — never next to, or over, the
 //! original project. Each running Kagero is a *session* holding an exclusive lock on
 //! its own lock file, so copies of a still-running Kagero are never offered for
 //! recovery. Copies left behind with no live lock come from a crash.

@@ -23,7 +23,7 @@ If you close Settings without keeping it, Kagero returns to your theme.
 - **Export…** saves any theme, including the built-in ones, as a `.json` file. Exporting a built-in theme is the easiest way to start your own.
 - **Import Theme…** adds a theme file. If you import a theme with the same name again, it is updated.
 - **Delete** removes one of your themes (it asks once more). Built-in themes can't be deleted. If you delete the theme you're using, Kagero switches back to Kagero Ember.
-- Your themes are stored in `%APPDATA%\OnibiLab\Kagero\themes`. After changing files there, click **Reload**.
+- Your themes are stored in `%APPDATA%\KagiStudio\Kagero\themes`. After changing files there, click **Reload**.
 
 ## Theme file format (version 1)
 

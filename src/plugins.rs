@@ -7,7 +7,7 @@
 //! few safe parts of it, limits its memory and running time, and shares nothing but
 //! the pixels of one image. Writing a plugin needs only a text editor.
 //!
-//! **A plugin** is a folder in `%APPDATA%\OnibiLab\Kagero\plugins` with:
+//! **A plugin** is a folder in `%APPDATA%\KagiStudio\Kagero\plugins` with:
 //!
 //! * `plugin.json`: the manifest (format `kagero-plugin`, `api` 1, id, name,
 //!   version, commands);

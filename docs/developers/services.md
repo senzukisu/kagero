@@ -98,7 +98,7 @@ administrator rights.
   * It removes the folder only if it is empty.
   * It refuses folders that don't contain Kagero.
   * The temp copy deletes itself a few seconds later.
-  * User data in `%APPDATA%\OnibiLab\Kagero` is never touched.
+  * User data in `%APPDATA%\KagiStudio\Kagero` is never touched.
 * **Silent:** `--silent [--dir <folder>] [--desktop-shortcut] [--no-start-menu]
   [--no-register]`, and `uninstall.exe --uninstall --silent`.
 
@@ -158,7 +158,7 @@ application ID simply turns the integration off.
 | Release shown, no Download button | No `kagero-X.Y.Z-windows-x64.zip` asset |
 | "signature is missing or invalid" | Missing `.minisig`, wrong key or a modified package |
 | Install disabled | Development build, no public key, or not Windows |
-| Update failed | `.kagero-backup\update.log` and `%APPDATA%\OnibiLab\Kagero\kagero.log` |
+| Update failed | `.kagero-backup\update.log` and `%APPDATA%\KagiStudio\Kagero\kagero.log` |
 | Discord connected, nothing shown | Discord → *Activity Privacy* → share activity |
 | No Discord images | Discord loads them from GitHub — check the network |
 

@@ -69,7 +69,7 @@ fn install_update_and_uninstall_keep_user_data() {
         desktop: Some(root.join("Desktop")),
     };
     // The user's data lives elsewhere and must never be touched.
-    let user_data = root.join("AppData").join("OnibiLab").join("Kagero");
+    let user_data = root.join("AppData").join("KagiStudio").join("Kagero");
     std::fs::create_dir_all(user_data.join("themes")).expect("data");
     std::fs::write(user_data.join("config.json"), "{}").expect("data");
     let uninstaller = root.join("stub.exe");
@@ -226,7 +226,7 @@ fn apps_and_features_entry() {
     let get = |k: &str| values.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
     assert_eq!(get("DisplayName").as_deref(), Some("Kagero"));
     assert_eq!(get("DisplayVersion").as_deref(), Some("0.4.0"));
-    assert_eq!(get("Publisher").as_deref(), Some("Onibi Lab"));
+    assert_eq!(get("Publisher").as_deref(), Some("Kagi Studio"));
     assert_eq!(
         get("UninstallString").as_deref(),
         Some(r#""C:\Users\me\AppData\Local\Programs\Kagero\uninstall.exe""#)

@@ -11,7 +11,7 @@ Plugins add commands to Kagero's **Plugins** menu. A plugin is a small [Lua 5.4]
 
 New plugins always start turned off.
 
-The plugins folder is `%APPDATA%\OnibiLab\Kagero\plugins`.
+The plugins folder is `%APPDATA%\KagiStudio\Kagero\plugins`.
 
 ## Running a command
 

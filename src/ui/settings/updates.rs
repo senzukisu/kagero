@@ -99,7 +99,7 @@ pub fn show(
                 status_line(
                     ui,
                     theme::success(),
-                    "Signature verified (official Onibi Lab release)",
+                    "Signature verified (official Kagi Studio release)",
                 );
             } else {
                 status_line(

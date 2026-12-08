@@ -155,7 +155,7 @@ pub fn build_presence(
         state,
         start: settings.show_timer.then_some(session_start_unix),
         large_image: assets::LOGO,
-        large_text: "Kagero by Onibi Lab",
+        large_text: "Kagero by Kagi Studio",
         small_image,
         small_text,
         button: settings.show_button.then_some(GET_KAGERO),

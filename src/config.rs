@@ -236,16 +236,51 @@ pub fn default_palette() -> Vec<Rgba> {
     palette::kagero_ember().colors
 }
 
+/// The studio folder in `%APPDATA%`, and the one Kagero 0.4.3 and older used.
+const STUDIO_DIR: &str = "KagiStudio";
+const OLD_STUDIO_DIR: &str = "OnibiLab";
+
 impl Config {
-    /// `%APPDATA%\OnibiLab\Kagero` on Windows, `$XDG_CONFIG_HOME/kagero` or `~/.config/kagero` elsewhere.
+    /// `%APPDATA%\KagiStudio\Kagero` on Windows, `$XDG_CONFIG_HOME/kagero` or `~/.config/kagero` elsewhere.
     pub fn default_dir() -> Option<PathBuf> {
         if let Some(appdata) = std::env::var_os("APPDATA") {
-            return Some(PathBuf::from(appdata).join("OnibiLab").join("Kagero"));
+            return Some(Self::data_dir_in(Path::new(&appdata)));
         }
         if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
             return Some(PathBuf::from(xdg).join("kagero"));
         }
         std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("kagero"))
+    }
+
+    /// Kagero's folder inside `appdata`. Until the data of Kagero 0.4.3 and older has
+    /// been moved (see [`Config::move_old_data`]), the old `OnibiLab\Kagero` folder is
+    /// used, so nothing seems to disappear.
+    pub fn data_dir_in(appdata: &Path) -> PathBuf {
+        let new = appdata.join(STUDIO_DIR).join("Kagero");
+        let old = appdata.join(OLD_STUDIO_DIR).join("Kagero");
+        if !new.exists() && old.exists() {
+            old
+        } else {
+            new
+        }
+    }
+
+    /// Moves the data of Kagero 0.4.3 and older from `OnibiLab\Kagero` to
+    /// `KagiStudio\Kagero`, once, at start-up before anything opens a file there.
+    /// Returns the new folder if something was moved. If moving fails (an older Kagero
+    /// is still running, for example), the old folder stays in use and the move is tried
+    /// again at the next start.
+    pub fn move_old_data(appdata: &Path) -> std::io::Result<Option<PathBuf>> {
+        let new = appdata.join(STUDIO_DIR).join("Kagero");
+        let old = appdata.join(OLD_STUDIO_DIR).join("Kagero");
+        if new.exists() || !old.exists() {
+            return Ok(None);
+        }
+        std::fs::create_dir_all(appdata.join(STUDIO_DIR))?;
+        std::fs::rename(&old, &new)?;
+        // Only removed when empty: anything else in it isn't Kagero's.
+        let _ = std::fs::remove_dir(appdata.join(OLD_STUDIO_DIR));
+        Ok(Some(new))
     }
 
     pub fn default_path() -> Option<PathBuf> {

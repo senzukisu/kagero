@@ -4,7 +4,7 @@
   "id": "kagero.pixel-cleanup",
   "name": "Pixel Cleanup",
   "version": "1.0.0",
-  "author": "Onibi Lab",
+  "author": "Kagi Studio",
   "description": "Tidy up sprites: remove stray pixels, make soft edges crisp, add a drop shadow or an inner outline. Works on the selection, or the whole layer without one.",
   "commands": [
     { "id": "remove-strays", "title": "Remove Stray Pixels" },

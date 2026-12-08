@@ -1,14 +1,23 @@
 // Release builds are GUI-only (no console window on Windows).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::path::Path;
+
 use kagero::app::KageroApp;
 use kagero::config::Config;
 use kagero::services::logging;
 use kagero::ui::icons::logo_rgba;
 
 fn main() {
+    // Before anything opens a file in the data folder.
+    let moved = std::env::var_os("APPDATA").map(|a| Config::move_old_data(Path::new(&a)));
     logging::init(Config::default_dir().as_deref());
     tracing::info!("Kagero {} starting", kagero::APP_VERSION);
+    match moved {
+        Some(Ok(Some(dir))) => tracing::info!("moved Kagero's data to {}", dir.display()),
+        Some(Err(e)) => tracing::warn!("could not move Kagero's data from OnibiLab: {e}"),
+        _ => {}
+    }
 
     let (rgba, width, height) = logo_rgba(4);
     // The window starts centered; the app maximizes it on its first frame when the

@@ -174,13 +174,13 @@ def build(glyphs, out):
         {
             "familyName": FAMILY,
             "styleName": "Regular",
-            "uniqueFontIdentifier": f"OnibiLab:{FAMILY}:{VERSION}",
+            "uniqueFontIdentifier": f"KagiStudio:{FAMILY}:{VERSION}",
             "fullName": f"{FAMILY} Regular",
             "psName": "KageroPixel-Regular",
             "version": f"Version {VERSION}",
-            "copyright": "Copyright (c) 2026 Onibi Lab",
+            "copyright": "Copyright (c) 2026 Kagi Studio",
             "licenseDescription": "MIT License",
-            "manufacturer": "Onibi Lab",
+            "manufacturer": "Kagi Studio",
         }
     )
     fb.setupOS2(

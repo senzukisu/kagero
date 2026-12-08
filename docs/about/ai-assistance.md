@@ -1,6 +1,6 @@
 # How Kagero is made (AI assistance)
 
-Kagero is developed by **Onibi Lab**. We want to be open about our tools:
+Kagero is developed by **Kagi Studio**. We want to be open about our tools:
 
 **Yes, large language models (LLMs) are used in Kagero's development — but not for all
 of the code.** Most often an LLM works as an assistant: helping with code, and helping

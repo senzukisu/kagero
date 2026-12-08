@@ -1,4 +1,4 @@
-//! Kagero — an independent pixel-art editor by Onibi Lab.
+//! Kagero — an independent pixel-art editor by Kagi Studio.
 //!
 //! The crate is split into four layers:
 //! - [`core`]: the pixel engine (RGBA buffers, layers, compositing, raster algorithms);
@@ -21,7 +21,7 @@ pub mod themes;
 pub mod ui;
 
 /// Studio that develops Kagero.
-pub const STUDIO_NAME: &str = "Onibi Lab";
+pub const STUDIO_NAME: &str = "Kagi Studio";
 /// Application version, taken from Cargo.toml.
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Release channel shown next to the version.
