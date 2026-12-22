@@ -13,7 +13,7 @@ actually contains.
 | Version | Theme | In one line |
 |---------|-------|-------------|
 | **0.4.5** | A fresh look | **Out now.** Clearer panels, layer thumbnails, faster animated exports. |
-| **0.5** | Precise drawing | Every tool respects the selection; brushes are kept. |
+| **0.5** | Precise drawing | Every tool respects the selection; brushes are kept; clearer Settings. |
 | **0.6** | Animation | Linked cels, ping-pong playback, GIF and sprite sheet import. |
 | **0.7** | Layers and color | Groups, blend modes, reference layer, color ramps. |
 | **0.8** | Plugins, version 2 | Plugins with options, tools and file formats. |
@@ -39,8 +39,15 @@ work or crash Kagero never wait for the next theme.
   option.
 - **Custom grid:** a second grid with your own cell size, such as 8×8 or 16×16 tiles,
   in addition to the pixel grid.
+- **Better Settings:**
+  - one search for all pages, not only for shortcuts;
+  - drawing and canvas options on a page of their own;
+  - themes next to the other appearance options, no longer under "Labs";
+  - **Reset** for each page, without touching the rest;
+  - every hint shows your own shortcut, also after you change it.
 
-**Done when** the first three rows of [Known limitations](#known-limitations) are gone.
+**Done when** the first three rows of [Known limitations](#known-limitations) are gone,
+and any setting can be found by typing its name.
 The technical steps are in the [plan for 0.5](../developers/plan-0.5.md).
 
 ### 0.6: Animation

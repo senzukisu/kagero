@@ -4,7 +4,10 @@ This is the working plan for the next feature version: what changes in the code,
 order, and how we know each part is finished. The short version for users is in the
 [roadmap](../about/roadmap.md#05-precise-drawing). Nothing on this page is in 0.4.5.
 
-**Goal:** drawing does exactly what you expect, especially inside a selection.
+**Goal:** drawing does exactly what you expect, especially inside a selection, and
+every option is easy to find.
+
+**Status:** planned; work hasn't started.
 
 **No new file format.** Everything here is either editing behavior or a setting, so a
 `.kgr` project saved in 0.5 still opens in 0.4.x.
@@ -17,7 +20,8 @@ order, and how we know each part is finished. The short version for users is in 
 | 2 | [Drag any selection](#2-drag-any-selection) | Small | The editor can already do it; only the canvas is missing |
 | 3 | [Pixel-perfect pencil as a normal option](#3-pixel-perfect-pencil) | Small | Moves a setting, so its migration should be tested early |
 | 4 | [Brush library](#4-brush-library) | Medium | New stored data and new UI |
-| 5 | [Custom grid](#5-custom-grid) | Medium | Independent of the rest; can move to 0.5.1 if time runs out |
+| 5 | [Better Settings](#5-better-settings) | Medium | After steps 3 and 4, when it's known which options exist |
+| 6 | [Custom grid](#6-custom-grid) | Medium | Independent of the rest; can move to 0.5.1 if time runs out |
 
 Each step is a change of its own, with tests and docs, and leaves `main` releasable.
 
@@ -84,14 +88,57 @@ It lives in memory and is lost when Kagero closes.
 **Done when** brushes survive a restart, and a damaged entry neither stops Kagero from
 starting nor removes the other brushes.
 
-## 5. Custom grid
+## 5. Better Settings
+
+**Today:** seven pages in `src/ui/settings/`. What gets in the way:
+
+- General mixes the workspace, autosave and onion skin on one long page.
+- Themes are under **Labs**, next to unfinished features, although they are finished.
+- Only Shortcuts has a search. The other options have to be found by looking.
+- Only Shortcuts can be reset.
+- General names <kbd>F7</kbd>, <kbd>F8</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd> and
+  <kbd>O</kbd> in fixed text, which is wrong once those shortcuts are changed.
+
+**New pages:**
+
+| Group | Page | Contents |
+|-------|------|----------|
+| App | General | Panels, autosave and recovery |
+| App | Appearance | Themes, reduce motion, pixel font (marked as experimental) |
+| App | Canvas & drawing | Pixel grid, custom grid, tiled view (marked as experimental), onion skin |
+| App | Shortcuts | As now |
+| App | Updates | As now |
+| Extras | Plugins | As now |
+| Extras | Discord | As now |
+
+The Experimental page goes away: what is still being tested carries a small
+"Experimental" mark where it belongs.
+
+**Change, in this order:**
+
+1. Shortcut names in hints come from the keymap, as menus and tooltips already do.
+2. Move the options to the new pages. Only their place changes: the names in the
+   settings file stay the same, so nothing is lost and 0.4.5 can still read it.
+3. A search field above the side menu. It lists matching options from every page; a
+   click opens the page and marks the option.
+4. **Reset this page**, with a confirmation. It never touches recent files, palettes,
+   brushes, installed plugins or your own themes.
+5. The window remembers the last open page until Kagero closes.
+
+**Watch out for:** the search needs one list of all options. A test must fail when an
+option is on a page but missing from that list, or the search will slowly go stale.
+
+**Done when** every option is found by its name, a reset changes only its own page, and
+the window still fits on a small screen (tests cover all three).
+
+## 6. Custom grid
 
 **Today:** the pixel grid, drawn by `paint_grid` in `src/ui/canvas.rs` from a minimum
 zoom up.
 
 **Change:** a second grid with its own cell width and height (default 16×16, off), drawn
 stronger than the pixel grid and visible at lower zoom. A command in **View** with its
-own shortcut, and the size in **Settings → General**. View only: never exported.
+own shortcut, and the size in **Settings → Canvas & drawing**. View only: never exported.
 
 **Watch out for:** lines must stay on whole screen pixels at every zoom and display
 scale, and must not turn into a solid area when zoomed far out.
@@ -102,13 +149,15 @@ scale, and must not turn into a solid area when zoomed far out.
 
 - The selection limits drawing **always**, without a switch. This matches Fill and what
   other pixel editors do.
+- Settings keep the present window with a side menu. No separate "advanced" mode.
 - Snapping to the custom grid is **not** part of 0.5.
 
 ## Before release
 
 - [ ] The first three rows of [Known limitations](../about/roadmap.md#known-limitations)
       are gone.
-- [ ] Settings from 0.4.5 load without losing anything.
+- [ ] Settings from 0.4.5 load without losing anything, and links in the docs name the
+      new Settings pages.
 - [ ] The benchmark shows no slowdown against 0.4.5.
 - [ ] Docs updated: tools, selection, settings, shortcuts, and their screenshots.
 - [ ] The usual [checks](contributing.md#checks) pass.
