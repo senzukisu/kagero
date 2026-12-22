@@ -359,9 +359,4 @@ impl Editor {
             selection::stamp(cel, &out, x, y);
         })
     }
-
-    /// Fails with a clear error when there is nothing to work on.
-    pub fn require_selection(&self) -> Result<SelRect, EditError> {
-        self.doc.selection().ok_or(EditError::NoSelection)
-    }
 }

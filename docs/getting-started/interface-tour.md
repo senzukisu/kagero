@@ -9,7 +9,7 @@
 | 3 | **Toolbar** | The tools, in groups. Hover a button for its name and shortcut. When the window is short, the tools use two columns. See [Tools & canvas](../draw/drawing-tools.md). |
 | 4 | **Canvas** | Your image. Wheel or pinch to zoom; <kbd>Space</kbd>+drag, middle-drag or a two-finger swipe to move the view; <kbd>Home</kbd> to center. |
 | 5 | **Colors** | Primary and secondary colors, HEX and RGBA, recent colors and the palette. See [Colors & palettes](../draw/palettes.md). |
-| 6 | **Layers** | The layer stack with opacity and locks: add, duplicate, merge, reorder, hide. See [Layers](../draw/layers.md). |
+| 6 | **Layers** | The layer stack with thumbnails, opacity and locks: add, duplicate, merge, reorder, hide. See [Layers](../draw/layers.md). |
 | 7 | **Timeline** | Playback, frame actions, duration, onion skin, frame tags and the frame cards. See [Animation](../animate/animation.md). |
 | 8 | **Status bar** | Tool, cursor position, image size, zoom, layer, frame, messages and the save state. |
 
@@ -35,12 +35,15 @@ Kagero draws its own window frame.
 ## Canvas badges
 
 Small badges in the top-left corner of the canvas explain special states: a pulsing
-amber dot while the animation preview plays, a teal dot while onion skin is on.
+amber square while the animation preview plays, a teal one while onion skin is on.
 
 ## The start screen
 
 With no document open, Kagero shows **Create New**, **Open Project** and your recent
-projects. Missing files are dimmed and can be removed from the list with **×**.
+projects. Click anywhere on a project to open it. Missing files are dimmed, and **×**
+removes a project from the list (the file stays).
+
+<img src="../images/start-screen.png" alt="The start screen: Create New and Open Project on the left, recent projects on the right" width="640">
 
 If Kagero closed unexpectedly, it offers the autosaved copies of your unsaved work
 first; see [Autosave and recovery](../reference/settings.md#autosave-and-recovery).

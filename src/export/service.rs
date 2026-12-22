@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use super::render::{scale_nearest, FrameImage};
+use super::render::{encode_frames, scale_nearest, FrameImage};
 use super::{gif, metadata, spritesheet, still, webp_anim};
 use super::{
     ExportError, ExportSummary, GifOptions, JpegOptions, MetadataFormat, SheetOptions, StillFormat,
@@ -113,18 +113,26 @@ pub fn run(
                 ));
             }
             let mut flattened = false;
-            for (i, (frame, path)) in request.frames.iter().zip(paths).enumerate() {
-                if canceled() {
-                    return Err(ExportError::Canceled);
-                }
-                let img = scale_nearest(&frame.image, request.scale)?;
-                flattened |= *format == StillFormat::Jpeg && img.pixels().any(|p| p.0[3] < 255);
-                let mut bytes = Vec::new();
-                still::encode(*format, &img, &request.jpeg, &mut bytes)?;
-                write_bytes(path, &bytes)?;
-                summary.files.push(path.clone());
-                progress(i + 1, total);
-            }
+            encode_frames(
+                &request.frames,
+                request.scale,
+                &canceled,
+                |frame| {
+                    let img = scale_nearest(&frame.image, request.scale)?;
+                    let mut bytes = Vec::new();
+                    still::encode(*format, &img, &request.jpeg, &mut bytes)?;
+                    let flattened =
+                        *format == StillFormat::Jpeg && frame.image.pixels().any(|p| p.0[3] < 255);
+                    Ok((bytes, flattened))
+                },
+                |i, (bytes, flat)| {
+                    flattened |= flat;
+                    write_bytes(&paths[i], &bytes)?;
+                    summary.files.push(paths[i].clone());
+                    progress(i + 1, total);
+                    Ok(())
+                },
+            )?;
             if flattened {
                 summary.notes.push(
                     "Transparent pixels were filled with the JPEG background color.".to_owned(),
@@ -132,19 +140,10 @@ pub fn run(
             }
         }
         ExportTarget::WebPAnimation { path } => {
-            let mut frames = Vec::with_capacity(request.frames.len());
-            for f in &request.frames {
-                if canceled() {
-                    return Err(ExportError::Canceled);
-                }
-                frames.push(FrameImage {
-                    image: scale_nearest(&f.image, request.scale)?,
-                    ..f.clone()
-                });
-            }
             let mut bytes = Vec::new();
             webp_anim::encode(
-                &frames,
+                &request.frames,
+                request.scale,
                 request.gif.looping,
                 &mut bytes,
                 &canceled,
@@ -154,20 +153,15 @@ pub fn run(
             summary.files.push(path.clone());
         }
         ExportTarget::Gif { path } => {
-            let mut frames = Vec::with_capacity(request.frames.len());
-            for f in &request.frames {
-                if canceled() {
-                    return Err(ExportError::Canceled);
-                }
-                frames.push(FrameImage {
-                    image: scale_nearest(&f.image, request.scale)?,
-                    ..f.clone()
-                });
-            }
             let mut bytes = Vec::new();
-            let report = gif::encode(&frames, &request.gif, &mut bytes, &canceled, &mut |done| {
-                progress(done, total)
-            })?;
+            let report = gif::encode(
+                &request.frames,
+                request.scale,
+                &request.gif,
+                &mut bytes,
+                &canceled,
+                &mut |done| progress(done, total),
+            )?;
             write_bytes(path, &bytes)?;
             summary.files.push(path.clone());
             if report.reduced {

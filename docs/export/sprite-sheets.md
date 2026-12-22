@@ -4,7 +4,7 @@ The **Sprite Sheet** tab (**File → Export Sprite Sheet…**) puts the frames o
 and can write a JSON file that says where each frame is. The preview shows the real
 sheet and its size before you export.
 
-<img src="../images/export-sheet.png" alt="The Export dialog on the Sprite Sheet tab: a 4-column grid at 400% with 2 px spacing and padding, Kagero JSON metadata, and a preview of the 4×2 sheet">
+<img src="../images/export-sheet.png" alt="The Export dialog on the Sprite Sheet tab: a horizontal strip of all 8 frames with Kagero JSON metadata, and a preview of the 8×1 sheet">
 
 *Eight frames as a 4×2 grid at 400 % — 522×262 px.*
 

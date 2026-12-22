@@ -3,6 +3,19 @@
 The complete, always up-to-date list is in
 [CHANGELOG.md on GitHub](https://github.com/senzukisu/kagero/blob/main/CHANGELOG.md).
 
+## 0.4.5 Beta — a fresh look (2026-12-22)
+
+* **New look:** layer thumbnails, bigger color buttons, a new start screen and About
+  window, sharper tool icons, and one style for all dialogs.
+* **Faster:** animated GIFs export about 1.5× and sets of PNG files about 1.35× as fast.
+* **Fixed:** the canvas could shift while drawing when the color numbers changed length.
+* **Kagi Studio** is the new name of the studio. Your settings, palettes and plugins move
+  to `%APPDATA%\KagiStudio\Kagero` by themselves.
+* **Docs** now live on GitHub, with new screenshots and a reworked [roadmap](roadmap.md).
+
+[Download 0.4.5](https://github.com/senzukisu/kagero/releases/tag/v0.4.5) ·
+[Watch the video](https://github.com/senzukisu/kagero/releases/download/v0.4.5/kagero-promo.mp4)
+
 ## 0.4.3 Beta — bug fix and two plugins (2026-11-02)
 
 * **Fixed:** the dark stripe beside the tool strip from 0.4.2.

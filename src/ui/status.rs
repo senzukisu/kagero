@@ -95,7 +95,7 @@ pub fn show(
                 };
                 ui.label(RichText::new(text).small().color(color));
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-                ui.painter().circle_filled(rect.center(), 4.0, color);
+                super::widgets::pixel_dot(ui.painter(), rect.center(), 6.0, color);
                 ui.separator();
             }
             if let Some(msg) = message.filter(|m| m.is_visible()) {

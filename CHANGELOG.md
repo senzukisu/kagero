@@ -6,8 +6,38 @@ All notable changes to Kagero are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.5] Beta — 2026-12-22
+
+A fresh look, faster animated exports and a new home for the docs. There is no 0.4.4.
+
+### Added
+
+- **Layer thumbnails:** every row of the Layers panel shows a live picture of its layer
+  in the current frame.
+- **Promo video** of the program, with original music, linked from the README. Every
+  screenshot in the docs is new.
+
+### Fixed
+
+- **The canvas could jump while drawing.** The right panel grew and shrank with the
+  length of the R, G, B and A numbers, which moved the canvas under the pointer. The
+  panel is now wide enough for every value, and a test checks it. HEX has its own field
+  beside the color buttons.
+- Long folder names no longer push **Browse…** out of the Export dialog.
+- "1 frame(s)" and "1 files" in the Export dialog now read correctly.
+
 ### Changed
 
+- **New look.** Bigger color buttons, swatches that fill the row, section headings with
+  an ember mark, square switches and status lights, a shadow under the canvas, and one
+  window style for all dialogs. Tool icons are drawn at the largest whole-pixel size
+  that fits their button. The start screen has larger buttons with their shortcuts, and
+  the whole row of a recent project is clickable.
+- **New About window:** a banner with drifting embers, version and studio badges, and
+  links to the documentation, the changelog, GitHub and the issue tracker.
+- **Faster exports.** Animated GIFs are written about 1.5× and sets of PNG files about
+  1.35× as fast as in 0.4.3 (120 frames at 400%, four processor threads). The files are
+  pixel for pixel the same. Other operations take the same time as before.
 - **Kagero is now made by Kagi Studio** (formerly Onibi Lab): the About window, the
   start screen, the installer, Apps & features, the program's file details, the Kagero
   Pixel font's name fields (the glyphs are unchanged), the plugins and the docs.
@@ -24,10 +54,15 @@ All notable changes to Kagero are documented here. The format follows
   **Documentation** link in Help → About opens the GitHub docs.
 - **New roadmap:** the plan up to 1.0, one theme per version (0.5 precise drawing, 0.6
   animation, 0.7 layers and color, 0.8 plugins v2, 0.9 polish), the promises every
-  version keeps, and when each known limitation is planned to be fixed.
+  version keeps, a goal and a clear "done when" for each version, and when each known
+  limitation is planned to be fixed. The next version has a detailed
+  [plan](docs/developers/plan-0.5.md).
+- Large integration tests and release tools are no longer part of the public
+  repository. Unit tests stay beside the code, and `cargo test` runs them.
 
 ### Removed
 
+- Unused code and three copies of the frame scaling code, replaced by one.
 - GitBook configuration (`.gitbook.yaml`, `gitbook-docs.yaml`, `docs/SUMMARY.md`) and the
   empty GitBook changelog space.
 

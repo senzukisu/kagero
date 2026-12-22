@@ -26,28 +26,21 @@ cargo clippy --all-targets
 cargo test
 ```
 
-The tests need no network, no Discord and no window: GitHub and Discord are faked, and
-UI pieces (shortcuts, the Export dialog) run against a headless egui context.
+The tests in the repository are the unit tests beside the code (`#[cfg(test)]` modules
+in `src/`). They need no network, no Discord and no window: UI pieces such as the
+shortcuts, the tool strip and the Export dialog run against a headless egui context.
 
 | Area | Where | Covers |
 |------|-------|--------|
-| Pixel engine | `src/core/*`, `tests/document.rs` | compositing, bounds, size and memory limits, lines and fills, selection blocks |
-| Editing | `tests/editor.rs`, `tests/history.rs`, `tests/selection.rs` | every tool, one stroke = one undo step, layers, history limits, selection ops with undo |
-| Animation | `tests/animation.rs`, `src/core/animation.rs`, `onion_skin.rs` | frame operations and undo, durations, playback timing, onion skin never touching pixels |
-| Files | `tests/file_io.rs`, `tests/palette.rs` | `.kgr` round trips and damaged files, v1 migration, PNG, palette files, settings migration |
-| Export | `tests/export.rs`, `src/export/*` | pixel-exact PNG, JPEG, WebP, GIF timing/colors/transparency, sheet layouts, metadata, size limits, cancel |
-| UI | `src/ui/canvas.rs`, `shortcuts.rs`, `export_dialog.rs`, `src/theme.rs` | pixel mapping, shortcuts vs text fields, dialog requests, font coverage |
-| Services | `tests/updater.rs`, `tests/discord.rs`, `tests/recovery.rs`, `tests/setup.rs` | version choice, verification, install and rollback; presence privacy and reconnects; autosave and recovery; installer |
-| Long sessions | `tests/stress.rs` | 40 seeded sessions of 400 random operations (tools, layers, frames, tags, selections, canvas size, crop, palettes): every step undoes and redoes exactly, save/open changes nothing, refused operations change nothing |
-| Compatibility | `tests/fixtures.rs`, `tests/fixtures/*.kgr` | a hand-made project of every format version opens as intended and survives a round trip; 1 200 damaged copies are refused without a crash |
+| Pixel engine | `src/core/*` | color math, lines and fills, selections, tags, onion skin, playback timing |
+| Export | `src/export/*` | scaling, GIF, WebP and sheet building blocks |
+| UI | `src/ui/*`, `src/theme.rs` | pixel mapping, shortcuts vs text fields, dialog requests, icons, font coverage |
+| Services | `src/services/*` | version choice, file handling, installer paths |
 
-Performance checks (ignored by default):
-`cargo test --release --test performance -- --ignored --nocapture`.
-
-The compatibility projects are written by `scripts/make-test-fixtures.py` (Python with
-Pillow) straight from the [format description](project-format.md), not by Kagero, so
-a reader change that breaks old projects fails the tests. Regenerating them gives
-byte-identical files. When the format gets a new version, add a fixture for it.
+Kagi Studio also keeps a larger set of integration tests (long random editing sessions,
+projects of every format version, damaged files, installer and updater) and its release
+tools outside the repository, and runs them before every release. A pull request doesn't
+need them: add unit tests next to the code you change.
 
 Before a release, also try the build by hand: draw, undo, layers, frames and preview,
 save and reopen, every Export tab, selection, palettes, the title bar (drag, double-click,
@@ -111,14 +104,11 @@ versions), `APP_CHANNEL` in `src/lib.rs` if needed, and `CHANGELOG.md`. Run the 
 
 ### 2. Package and sign
 
-```
-powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1
-```
-
-Builds with `KAGERO_OFFICIAL_BUILD=1` and creates
-`dist\kagero-X.Y.Z-windows-x64.zip` (the two executables and their `SHA256SUMS.txt`).
-It then builds the installer `dist\kagero-X.Y.Z-setup.exe` from that zip, signs and
-verifies both, and writes the release's own `SHA256SUMS.txt` for the four files.
+Kagi Studio's packaging script is kept outside the repository. It builds with
+`KAGERO_OFFICIAL_BUILD=1` and creates `dist\kagero-X.Y.Z-windows-x64.zip` (the two
+executables and their `SHA256SUMS.txt`), then the installer `dist\kagero-X.Y.Z-setup.exe`
+from that zip. It signs and verifies both and writes the release's own `SHA256SUMS.txt`
+for the four files.
 
 ### 3. Tag and publish
 
@@ -133,11 +123,7 @@ Mark it **pre-release** only for versions with a suffix such as `0.4.0-beta.1`.
 
 ### 4. Verify
 
-```
-cargo test --test updater live_github -- --ignored --nocapture
-```
-
-Then download the release, check `rsign verify -p kagero.pub -x <zip>.minisig <zip>`,
+Download the release, check `rsign verify -p kagero.pub -x <zip>.minisig <zip>`,
 and update an older copy through Settings → Updates.
 
 > [!CAUTION]

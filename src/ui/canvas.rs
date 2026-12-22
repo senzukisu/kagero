@@ -776,6 +776,14 @@ impl CanvasView {
         } else {
             &[(0.0, 0.0)]
         };
+        if !options.tiled {
+            // The same hard shadow as windows, so the image stands out from the desk.
+            painter.rect_filled(
+                image_rect.translate(Vec2::splat(4.0)),
+                0.0,
+                theme::bevel_dark(),
+            );
+        }
         for &(tx, ty) in tiles {
             let rect =
                 image_rect.translate(Vec2::new(tx * image_rect.width(), ty * image_rect.height()));
@@ -1057,11 +1065,7 @@ impl CanvasView {
         } else {
             1.0
         };
-        painter.circle_filled(
-            dot_center,
-            dot / 2.0 * pulse.max(0.6),
-            color.gamma_multiply(pulse),
-        );
+        super::widgets::pixel_dot(painter, dot_center, 8.0, color.gamma_multiply(pulse));
         painter.galley(
             Pos2::new(dot_center.x + dot / 2.0 + 8.0, rect.min.y + 5.0),
             galley,

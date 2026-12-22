@@ -6,6 +6,7 @@ use image::RgbaImage;
 
 use super::{check_output_size, ExportError, LayerSource, MAX_SCALE};
 use crate::core::{Document, Rgba};
+use crate::file_io::parallel_map;
 
 /// One frame, flattened and ready to encode.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,25 +77,61 @@ pub fn scale_nearest(img: &RgbaImage, scale: u32) -> Result<RgbaImage, ExportErr
     if scale == 1 {
         return Ok(img.clone());
     }
-    let src = img.as_raw();
-    let src_stride = img.width() as usize * 4;
-    let dst_stride = w as usize * 4;
-    let mut out = vec![0u8; dst_stride * h as usize];
-    let mut row = vec![0u8; dst_stride];
-    for y in 0..img.height() as usize {
-        let src_row = &src[y * src_stride..(y + 1) * src_stride];
-        for (x, px) in src_row.chunks_exact(4).enumerate() {
-            for k in 0..scale as usize {
-                let d = (x * scale as usize + k) * 4;
-                row[d..d + 4].copy_from_slice(px);
+    let out = upscale::<4>(img.as_raw(), img.width() as usize, scale as usize);
+    RgbaImage::from_raw(w, h, out).ok_or_else(|| ExportError::Invalid("scaling failed".into()))
+}
+
+/// Repeats every pixel (`N` bytes) of an image `width` pixels wide `scale` times in both
+/// directions.
+pub(super) fn upscale<const N: usize>(src: &[u8], width: usize, scale: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(src.len() * scale * scale);
+    for src_row in src.chunks_exact((width * N).max(1)) {
+        let start = out.len();
+        for px in src_row.chunks_exact(N) {
+            for _ in 0..scale {
+                out.extend_from_slice(px);
             }
         }
-        for k in 0..scale as usize {
-            let d = (y * scale as usize + k) * dst_stride;
-            out[d..d + dst_stride].copy_from_slice(&row);
+        let end = out.len();
+        for _ in 1..scale {
+            out.extend_from_within(start..end);
         }
     }
-    RgbaImage::from_raw(w, h, out).ok_or_else(|| ExportError::Invalid("scaling failed".into()))
+    out
+}
+
+/// Memory for scaled frames held at once while encoding in parallel.
+const BATCH_BYTES: u64 = 256 << 20;
+/// Most frames encoded together.
+const BATCH_FRAMES: u64 = 16;
+
+/// Encodes `frames` with `encode` on several threads and passes the results to `write`
+/// in order, with the frame's index. Works in batches, so large frames don't pile up in
+/// memory and a cancel is noticed soon.
+pub(super) fn encode_frames<R: Send>(
+    frames: &[FrameImage],
+    scale: u32,
+    canceled: &dyn Fn() -> bool,
+    encode: impl Fn(&FrameImage) -> Result<R, ExportError> + Sync,
+    mut write: impl FnMut(usize, R) -> Result<(), ExportError>,
+) -> Result<(), ExportError> {
+    let Some(first) = frames.first() else {
+        return Ok(());
+    };
+    let (w, h) = scaled_size(first.image.width(), first.image.height(), scale)?;
+    let bytes = u64::from(w) * u64::from(h) * 4;
+    let batch = (BATCH_BYTES / bytes.max(1)).clamp(1, BATCH_FRAMES) as usize;
+    let mut index = 0;
+    for part in frames.chunks(batch) {
+        if canceled() {
+            return Err(ExportError::Canceled);
+        }
+        for result in parallel_map(part, &encode) {
+            write(index, result?)?;
+            index += 1;
+        }
+    }
+    Ok(())
 }
 
 /// Bounding box `(x, y, w, h)` of pixels that are not fully transparent, or `None` if

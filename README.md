@@ -24,6 +24,14 @@ animation by **Kagi Studio**. Draw on a pixel-exact canvas, animate with a timel
 onion skin, and export PNGs, GIFs, WebPs and sprite sheets for your game engine. It runs
 offline and needs no account.
 
+<div align="center">
+
+[![Kagero in 30 seconds: drawing a flame spirit, layers, onion skin, preview, export and themes](docs/images/promo.gif)](https://github.com/senzukisu/kagero/releases/download/v0.4.5/kagero-promo.mp4)
+
+<sub>[Watch the video with sound](https://github.com/senzukisu/kagero/releases/download/v0.4.5/kagero-promo.mp4) (39 seconds)</sub>
+
+</div>
+
 ![Kagero editing frame 4 of an 8-frame animation, with onion skin showing the neighbor frames and the timeline below](docs/images/screenshot-onion-skin.png)
 
 <table>
@@ -43,7 +51,7 @@ offline and needs no account.
 |---|---|
 | **Draw** | Pencil, eraser, fill with tolerance, line, rectangle, ellipse, polygon · square, round and custom brushes · symmetry · dithering · a pixel-exact canvas at any zoom and display scale |
 | **Select** | Rectangle, lasso and magic wand · add, subtract, intersect, invert · move, copy, flip and rotate the exact shape |
-| **Layers** | Opacity, lock, alpha lock, duplicate, merge down · canvas size and crop for all layers and frames |
+| **Layers** | Live thumbnails · opacity, lock, alpha lock, duplicate, merge down · canvas size and crop for all layers and frames |
 | **Color** | Palettes with GIMP `.gpl` and HEX files · HEX/RGBA entry · convert an image to a palette |
 | **Animate** | Frames with their own timing · live timeline thumbnails · real-time preview · onion skin · frame tags to loop and export parts |
 | **Export** | PNG, JPEG, WebP · animated GIF and WebP · sprite sheets (grid or packed) with JSON metadata · pixel-sharp scaling, automatically enlarged for small sprites |
@@ -90,7 +98,7 @@ Requires Rust 1.85 or newer with the MSVC toolchain on Windows.
 
 ```
 cargo run --release      # build and start Kagero
-cargo test               # all tests, no window or network needed
+cargo test               # unit tests, no window or network needed
 ```
 
 The code, its layers and the file formats are described in the

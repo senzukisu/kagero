@@ -319,12 +319,7 @@ fn page_header(ui: &mut egui::Ui, tab: SettingsTab) {
 /// Section heading used on every settings page.
 fn section(ui: &mut egui::Ui, title: &str) {
     ui.add_space(8.0);
-    ui.label(
-        RichText::new(title.to_uppercase())
-            .small()
-            .strong()
-            .color(theme::accent()),
-    );
+    super::widgets::section(ui, title);
     ui.add_space(2.0);
 }
 
@@ -346,11 +341,12 @@ pub fn toggle(ui: &mut egui::Ui, value: &mut bool, label: &str) -> bool {
         let t = ui.ctx().animate_bool_with_time(resp.id, *value, 0.12);
         let off = theme::surface_hover();
         let track = lerp_color(off, theme::accent(), t);
-        ui.painter().rect_filled(rect, size.y / 2.0, track);
+        ui.painter().rect_filled(rect, 0.0, track);
         let knob_x = egui::lerp((rect.left() + 9.0)..=(rect.right() - 9.0), t);
-        ui.painter().circle_filled(
-            egui::pos2(knob_x, rect.center().y),
-            6.5,
+        let knob = egui::pos2(knob_x, rect.center().y);
+        ui.painter().rect_filled(
+            egui::Rect::from_center_size(knob, Vec2::splat(12.0)),
+            0.0,
             if *value {
                 theme::on_accent()
             } else {
@@ -375,7 +371,7 @@ fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
 fn status_line(ui: &mut egui::Ui, color: Color32, text: &str) {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(12.0), Sense::hover());
-        ui.painter().circle_filled(rect.center(), 4.5, color);
+        super::widgets::pixel_dot(ui.painter(), rect.center(), 8.0, color);
         ui.label(RichText::new(text).color(theme::text_primary()));
     });
 }

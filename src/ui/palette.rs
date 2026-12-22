@@ -11,7 +11,11 @@ use crate::core::Rgba;
 use crate::editor::{ColorSlot, Editor};
 use crate::theme;
 
+/// Smallest swatch side; swatches grow so that a row fills the panel exactly.
 const SWATCH: f32 = 20.0;
+const SWATCH_GAP: f32 = 2.0;
+/// Size of the primary and secondary color buttons.
+const COLOR_BUTTON: Vec2 = Vec2::new(64.0, 30.0);
 
 fn to_color32(c: Rgba) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), c.a())
@@ -43,12 +47,7 @@ pub fn show(
     rename: &mut PaletteRename,
     commands: &mut Vec<Command>,
 ) {
-    ui.label(
-        RichText::new("COLORS")
-            .small()
-            .strong()
-            .color(theme::text_secondary()),
-    );
+    super::widgets::section(ui, "Colors");
     ui.horizontal(|ui| {
         for (slot, label) in [
             (ColorSlot::Primary, "Primary"),
@@ -56,6 +55,7 @@ pub fn show(
         ] {
             ui.vertical(|ui| {
                 let mut c = editor.color(slot).0;
+                ui.spacing_mut().interact_size = COLOR_BUTTON;
                 let resp = ui
                     .color_edit_button_srgba_unmultiplied(&mut c)
                     .on_hover_text(format!("{label} color — click to edit"));
@@ -80,9 +80,16 @@ pub fn show(
                 }
             });
         }
-        if icon_button(ui, Icon::Swap, 28.0, false, true, "Swap colors (X)").clicked() {
-            commands.push(Command::SwapColors);
-        }
+        // Level with the color buttons, not with the codes below them.
+        ui.vertical(|ui| {
+            if icon_button(ui, Icon::Swap, 30.0, false, true, "Swap colors (X)").clicked() {
+                commands.push(Command::SwapColors);
+            }
+        });
+        ui.vertical(|ui| {
+            ui.add_space(4.0);
+            hex_input(ui, editor);
+        });
     });
     color_input(ui, editor);
 
@@ -97,7 +104,7 @@ pub fn show(
                     .color(theme::text_secondary()),
             );
             for &c in &config.recent_colors {
-                swatch(ui, editor, c, None, commands);
+                swatch(ui, editor, c, SWATCH - 4.0, None, commands);
             }
         });
     }
@@ -129,7 +136,7 @@ pub fn show(
         let active = config.active_palette();
         egui::ComboBox::from_id_salt("palette-select")
             .selected_text(&active.name)
-            .width(140.0)
+            .width((ui.available_width() - 38.0).max(140.0))
             .show_ui(ui, |ui| {
                 for (i, p) in config.palettes.iter().enumerate() {
                     if ui
@@ -188,55 +195,69 @@ pub fn show(
     // Swatches.
     let palette = &config.active_palette().colors;
     let width = ui.available_width();
-    let per_row = ((width + 2.0) / (SWATCH + 2.0)).floor().max(1.0) as usize;
+    let per_row = ((width + SWATCH_GAP) / (SWATCH + SWATCH_GAP))
+        .floor()
+        .max(1.0);
+    let side = ((width + SWATCH_GAP) / per_row - SWATCH_GAP).max(SWATCH);
+    let per_row = per_row as usize;
+    ui.spacing_mut().item_spacing.y = SWATCH_GAP;
     for (row_index, row) in palette.chunks(per_row).enumerate() {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(2.0);
+            ui.spacing_mut().item_spacing = Vec2::splat(SWATCH_GAP);
             for (col, &color) in row.iter().enumerate() {
-                swatch(ui, editor, color, Some(row_index * per_row + col), commands);
+                let index = Some(row_index * per_row + col);
+                swatch(ui, editor, color, side, index, commands);
             }
         });
     }
 }
 
-/// Exact entry of the primary color: a hex field and R, G, B, A values.
+/// Exact entry of the primary color as text.
+fn hex_input(ui: &mut egui::Ui, editor: &mut Editor) {
+    let id = egui::Id::new("primary-hex");
+    // While typing, the text stays as typed; it's applied on Enter or leaving.
+    let stored: Option<String> = ui.data(|d| d.get_temp(id));
+    let mut text = stored.unwrap_or_else(|| editor.primary.to_hex());
+    let valid = Rgba::from_hex(&text).is_some();
+    let resp = ui
+        .add(
+            egui::TextEdit::singleline(&mut text)
+                .desired_width(f32::INFINITY)
+                .char_limit(9)
+                .font(egui::TextStyle::Monospace)
+                .text_color(if valid {
+                    theme::text_primary()
+                } else {
+                    theme::error()
+                }),
+        )
+        .on_hover_text("Primary color as #RRGGBB or #RRGGBBAA (#RGB works too) — Enter applies");
+    if resp.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, text.clone()));
+    }
+    if resp.lost_focus() {
+        if let Some(c) = Rgba::from_hex(&text) {
+            editor.set_color(ColorSlot::Primary, c);
+        }
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+}
+
+/// Exact entry of the primary color as R, G, B and A values.
 fn color_input(ui: &mut egui::Ui, editor: &mut Editor) {
-    let id = ui.id().with("primary-hex");
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        // While typing, the text stays as typed; it's applied on Enter or leaving.
-        let stored: Option<String> = ui.data(|d| d.get_temp(id));
-        let mut text = stored.unwrap_or_else(|| editor.primary.to_hex());
-        let valid = Rgba::from_hex(&text).is_some();
-        let resp = ui
-            .add(
-                egui::TextEdit::singleline(&mut text)
-                    .desired_width(84.0)
-                    .char_limit(9)
-                    .font(egui::TextStyle::Monospace)
-                    .text_color(if valid {
-                        theme::text_primary()
-                    } else {
-                        theme::error()
-                    }),
-            )
-            .on_hover_text(
-                "Primary color as #RRGGBB or #RRGGBBAA (#RGB works too) — Enter applies",
-            );
-        if resp.has_focus() {
-            ui.data_mut(|d| d.insert_temp(id, text.clone()));
-        }
-        if resp.lost_focus() {
-            if let Some(c) = Rgba::from_hex(&text) {
-                editor.set_color(ColorSlot::Primary, c);
-            }
-            ui.data_mut(|d| d.remove::<String>(id));
-        }
+        // Four equal fields: longer numbers must not make the panel wider, because that
+        // would move the canvas under the pointer.
+        const GAP: f32 = 4.0;
+        ui.spacing_mut().item_spacing.x = GAP;
+        ui.spacing_mut().button_padding.x = 2.0;
+        let size = Vec2::new((ui.available_width() - 3.0 * GAP) / 4.0, 22.0);
         let mut c = editor.primary.0;
         let mut changed = false;
         for (i, name) in ["R", "G", "B", "A"].into_iter().enumerate() {
             changed |= ui
-                .add(
+                .add_sized(
+                    size,
                     egui::DragValue::new(&mut c[i])
                         .range(0..=255)
                         .prefix(format!("{name} ")),
@@ -255,10 +276,11 @@ fn swatch(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     color: Rgba,
+    side: f32,
     index: Option<usize>,
     commands: &mut Vec<Command>,
 ) {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(SWATCH), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
     paint_swatch(ui.painter(), rect, color);
     let selected = color == editor.primary;
     if selected || resp.hovered() {
@@ -317,5 +339,48 @@ fn swatch(
                 ui.close_menu();
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::Document;
+
+    /// The panel once grew with the RGBA numbers and pushed the canvas aside mid-stroke.
+    #[test]
+    fn the_panel_keeps_its_width_for_every_color() {
+        let ctx = egui::Context::default();
+        let doc = Document::new(8, 8, Rgba::TRANSPARENT).expect("valid");
+        let mut editor = Editor::new(doc, None, "T".into());
+        let mut config = Config::default();
+        let mut widths = Vec::new();
+        for color in [[0, 0, 0, 0], [1, 1, 1, 255], [240, 107, 153, 255], [255; 4]] {
+            editor.primary = Rgba(color);
+            config.remember_color(Rgba(color));
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        Vec2::new(1280.0, 720.0),
+                    )),
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    let r = super::super::side_panel().show(ctx, |ui| {
+                        show(ui, &mut editor, &config, &mut None, &mut Vec::new());
+                        super::super::layers::show(
+                            ui,
+                            &editor,
+                            &mut None,
+                            &mut Default::default(),
+                            &mut Vec::new(),
+                        );
+                    });
+                    widths.push(r.response.rect.width());
+                });
+            }
+        }
+        assert!(widths.iter().all(|w| *w == widths[0]), "{widths:?}");
     }
 }

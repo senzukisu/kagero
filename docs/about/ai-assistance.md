@@ -11,7 +11,7 @@ with building and publishing releases.
 * **Help with code** — suggesting implementations, finding bugs, refactoring, writing
   tests and reviewing changes.
 * **Help with publishing** — release packaging, checksums and signing scripts,
-  release notes, and documentation such as this site.
+  release notes, and documentation such as this page.
 * **Decisions stay with the developer** — what Kagero is, how it looks and behaves, and
   whether a change is accepted.
 
@@ -20,7 +20,7 @@ with building and publishing releases.
 Every change — written by hand or with help — goes through the same checks:
 
 * `cargo fmt --check` and `cargo clippy --all-targets`
-* the automated test suite (280+ tests covering drawing, selection, layers, animation,
+* the automated test suite (nearly 300 tests covering drawing, selection, layers, animation,
   export, the project format, autosave, plugins, themes, the installer, the updater and
   the Discord integration)
 * manual testing of the app before a release

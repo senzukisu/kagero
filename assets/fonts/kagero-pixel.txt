@@ -1,6 +1,6 @@
 # Kagero Pixel — glyph source (original work by Kagi Studio, MIT License).
 #
-# Build: python scripts/build-font.py  →  assets/fonts/KageroPixel.ttf
+# Built into assets/fonts/KageroPixel.ttf by build-font.py (kept by Kagi Studio).
 #
 # Each glyph is "[char]" (or "[U+XXXX]", "[space]") followed by its rows.
 # The first 8 rows sit on the baseline (row 1 = cap height); rows 9–10 are

@@ -6,6 +6,25 @@ use egui::{Button, Id, Modal, RichText, Vec2};
 use crate::core::{Anchor, Rgba, MAX_CANVAS_SIZE};
 use crate::theme;
 
+/// Space between a dialog's edge and its contents.
+const MARGIN: egui::Margin = egui::Margin::same(18);
+
+/// A modal dialog in Kagero's window style.
+fn modal(id: impl std::hash::Hash, margin: egui::Margin) -> Modal {
+    Modal::new(Id::new(id)).frame(
+        egui::Frame::new()
+            .fill(theme::panel())
+            .stroke(egui::Stroke::new(1.0_f32, theme::bevel_light()))
+            .shadow(egui::Shadow {
+                offset: [6, 6],
+                blur: 0,
+                spread: 0,
+                color: egui::Color32::from_black_alpha(170),
+            })
+            .inner_margin(margin),
+    )
+}
+
 /// Background of a new document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Background {
@@ -59,124 +78,111 @@ const PRESETS: [(&str, u32, u32); 8] = [
 
 pub fn new_document(ctx: &egui::Context, state: &mut NewDocumentState) -> NewDocumentResult {
     let mut result = NewDocumentResult::Open;
-    let modal = Modal::new(Id::new("new-document"))
-        .frame(
-            egui::Frame::new()
-                .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0_f32, theme::bevel_light()))
-                .shadow(egui::Shadow {
-                    offset: [6, 6],
-                    blur: 0,
-                    spread: 0,
-                    color: egui::Color32::from_black_alpha(170),
-                })
-                .inner_margin(egui::Margin::same(18)),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(600.0);
-            ui.label(
-                RichText::new("New Image")
-                    .font(theme::font(2))
-                    .color(theme::text_primary()),
-            );
-            ui.label(
-                RichText::new("Pick a preset or type any size, then choose the background.")
-                    .color(theme::text_secondary()),
-            );
-            ui.add_space(10.0);
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(300.0);
-                    caption(ui, "Presets");
-                    egui::Grid::new("new-doc-presets")
-                        .num_columns(2)
-                        .spacing([8.0, 8.0])
-                        .show(ui, |ui| {
-                            for (i, (name, w, h)) in PRESETS.into_iter().enumerate() {
-                                let selected = state.width == w && state.height == h;
-                                if preset_card(ui, name, w, h, selected).clicked() {
-                                    state.width = w;
-                                    state.height = h;
-                                }
-                                if i % 2 == 1 {
-                                    ui.end_row();
-                                }
+    let modal = modal("new-document", egui::Margin::same(18)).show(ctx, |ui| {
+        ui.set_width(600.0);
+        ui.label(
+            RichText::new("New Image")
+                .font(theme::font(2))
+                .color(theme::text_primary()),
+        );
+        ui.label(
+            RichText::new("Pick a preset or type any size, then choose the background.")
+                .color(theme::text_secondary()),
+        );
+        ui.add_space(10.0);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(300.0);
+                caption(ui, "Presets");
+                egui::Grid::new("new-doc-presets")
+                    .num_columns(2)
+                    .spacing([8.0, 8.0])
+                    .show(ui, |ui| {
+                        for (i, (name, w, h)) in PRESETS.into_iter().enumerate() {
+                            let selected = state.width == w && state.height == h;
+                            if preset_card(ui, name, w, h, selected).clicked() {
+                                state.width = w;
+                                state.height = h;
                             }
-                        });
-                });
-                ui.add_space(14.0);
-                ui.vertical(|ui| {
-                    caption(ui, "Size");
-                    ui.horizontal(|ui| {
-                        ui.add(
-                            egui::DragValue::new(&mut state.width)
-                                .range(1..=MAX_CANVAS_SIZE)
-                                .suffix(" px"),
-                        )
-                        .on_hover_text("Width");
-                        if super::icons::icon_button(
-                            ui,
-                            super::icons::Icon::Swap,
-                            24.0,
-                            false,
-                            state.width != state.height,
-                            "Swap width and height",
-                        )
-                        .clicked()
-                        {
-                            std::mem::swap(&mut state.width, &mut state.height);
-                        }
-                        ui.add(
-                            egui::DragValue::new(&mut state.height)
-                                .range(1..=MAX_CANVAS_SIZE)
-                                .suffix(" px"),
-                        )
-                        .on_hover_text("Height");
-                    });
-                    ui.label(
-                        RichText::new(format!("1 to {MAX_CANVAS_SIZE} px per side"))
-                            .small()
-                            .color(theme::text_secondary()),
-                    );
-                    ui.add_space(8.0);
-                    caption(ui, "Background");
-                    ui.horizontal(|ui| {
-                        for bg in [
-                            Background::Transparent,
-                            Background::White,
-                            Background::Black,
-                        ] {
-                            if background_swatch(ui, bg, state.background == bg).clicked() {
-                                state.background = bg;
+                            if i % 2 == 1 {
+                                ui.end_row();
                             }
                         }
                     });
-                    ui.add_space(8.0);
-                    caption(ui, "Preview");
-                    preview(ui, state);
-                });
             });
-            ui.add_space(12.0);
-            ui.separator();
-            ui.horizontal(|ui| {
-                if ui.add(accent_button("Create")).clicked() {
-                    result = NewDocumentResult::Create;
-                }
-                if ui.button("Cancel").clicked() {
-                    result = NewDocumentResult::Cancel;
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        RichText::new("Enter creates · Esc cancels")
-                            .small()
-                            .color(theme::text_secondary()),
-                    );
+            ui.add_space(14.0);
+            ui.vertical(|ui| {
+                caption(ui, "Size");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::DragValue::new(&mut state.width)
+                            .range(1..=MAX_CANVAS_SIZE)
+                            .suffix(" px"),
+                    )
+                    .on_hover_text("Width");
+                    if super::icons::icon_button(
+                        ui,
+                        super::icons::Icon::Swap,
+                        24.0,
+                        false,
+                        state.width != state.height,
+                        "Swap width and height",
+                    )
+                    .clicked()
+                    {
+                        std::mem::swap(&mut state.width, &mut state.height);
+                    }
+                    ui.add(
+                        egui::DragValue::new(&mut state.height)
+                            .range(1..=MAX_CANVAS_SIZE)
+                            .suffix(" px"),
+                    )
+                    .on_hover_text("Height");
                 });
+                ui.label(
+                    RichText::new(format!("1 to {MAX_CANVAS_SIZE} px per side"))
+                        .small()
+                        .color(theme::text_secondary()),
+                );
+                ui.add_space(8.0);
+                caption(ui, "Background");
+                ui.horizontal(|ui| {
+                    for bg in [
+                        Background::Transparent,
+                        Background::White,
+                        Background::Black,
+                    ] {
+                        if background_swatch(ui, bg, state.background == bg).clicked() {
+                            state.background = bg;
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                caption(ui, "Preview");
+                preview(ui, state);
             });
-            if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !ui.ctx().wants_keyboard_input() {
+        });
+        ui.add_space(12.0);
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.add(accent_button("Create")).clicked() {
                 result = NewDocumentResult::Create;
             }
+            if ui.button("Cancel").clicked() {
+                result = NewDocumentResult::Cancel;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    RichText::new("Enter creates · Esc cancels")
+                        .small()
+                        .color(theme::text_secondary()),
+                );
+            });
         });
+        if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !ui.ctx().wants_keyboard_input() {
+            result = NewDocumentResult::Create;
+        }
+    });
     if modal.should_close() && matches!(result, NewDocumentResult::Open) {
         result = NewDocumentResult::Cancel;
     }
@@ -186,12 +192,7 @@ pub fn new_document(ctx: &egui::Context, state: &mut NewDocumentState) -> NewDoc
 }
 
 fn caption(ui: &mut egui::Ui, text: &str) {
-    ui.label(
-        RichText::new(text.to_uppercase())
-            .small()
-            .strong()
-            .color(theme::accent()),
-    );
+    super::widgets::section(ui, text);
 }
 
 /// A preset button: a tiny outline of its shape, the name and the size.
@@ -383,7 +384,7 @@ pub enum CanvasSizeResult {
 
 pub fn canvas_size(ctx: &egui::Context, state: &mut CanvasSizeState) -> CanvasSizeResult {
     let mut result = CanvasSizeResult::Open;
-    let modal = Modal::new(Id::new("canvas-size")).show(ctx, |ui| {
+    let modal = modal("canvas-size", MARGIN).show(ctx, |ui| {
         ui.set_width(480.0);
         ui.label(
             RichText::new("Canvas Size")
@@ -423,12 +424,7 @@ pub fn canvas_size(ctx: &egui::Context, state: &mut CanvasSizeState) -> CanvasSi
                         .color(theme::text_secondary()),
                 );
                 ui.add_space(8.0);
-                ui.label(
-                    RichText::new("ANCHOR")
-                        .small()
-                        .strong()
-                        .color(theme::accent()),
-                );
+                caption(ui, "Anchor");
                 ui.label(
                     RichText::new("Where the current image stays")
                         .small()
@@ -466,12 +462,7 @@ pub fn canvas_size(ctx: &egui::Context, state: &mut CanvasSizeState) -> CanvasSi
             });
             ui.add_space(12.0);
             ui.vertical(|ui| {
-                ui.label(
-                    RichText::new("PREVIEW")
-                        .small()
-                        .strong()
-                        .color(theme::accent()),
-                );
+                caption(ui, "Preview");
                 canvas_size_preview(ui, state);
             });
         });
@@ -572,7 +563,7 @@ pub fn recovery(ctx: &egui::Context, state: &RecoveryState) -> RecoveryChoice {
     use crate::services::recovery::{age, utc_time};
     let mut choice = RecoveryChoice::Keep;
     let height = (ctx.screen_rect().height() - 260.0).clamp(160.0, 420.0);
-    let modal = Modal::new(Id::new("recovery")).show(ctx, |ui| {
+    let modal = modal("recovery", MARGIN).show(ctx, |ui| {
         ui.set_width(620.0);
         ui.label(
             RichText::new("Recover Unsaved Work")
@@ -700,7 +691,7 @@ pub fn frame_tag(ctx: &egui::Context, state: &mut TagState) -> TagResult {
     } else {
         "New Tag"
     };
-    let modal = Modal::new(Id::new("frame-tag")).show(ctx, |ui| {
+    let modal = modal("frame-tag", MARGIN).show(ctx, |ui| {
         ui.set_width(380.0);
         ui.label(
             RichText::new(title)
@@ -865,7 +856,7 @@ pub fn convert_palette(
             Err(e) => state.error = Some(e.to_string()),
         }
     }
-    let modal = Modal::new(Id::new("convert-palette")).show(ctx, |ui| {
+    let modal = modal("convert-palette", MARGIN).show(ctx, |ui| {
         ui.set_width(520.0);
         ui.label(
             RichText::new("Convert to Palette")
@@ -945,7 +936,7 @@ pub enum UnsavedChoice {
 
 pub fn unsaved_changes(ctx: &egui::Context, name: &str) -> UnsavedChoice {
     let mut choice = UnsavedChoice::Pending;
-    let modal = Modal::new(Id::new("unsaved-changes")).show(ctx, |ui| {
+    let modal = modal("unsaved-changes", MARGIN).show(ctx, |ui| {
         ui.set_width(380.0);
         ui.heading("Unsaved changes");
         ui.add_space(6.0);
@@ -988,7 +979,7 @@ pub fn confirm(
     confirm_label: &str,
 ) -> ConfirmChoice {
     let mut choice = ConfirmChoice::Pending;
-    let modal = Modal::new(Id::new(("confirm-dialog", title))).show(ctx, |ui| {
+    let modal = modal(("confirm-dialog", title), MARGIN).show(ctx, |ui| {
         ui.set_width(400.0);
         ui.heading(title);
         ui.add_space(6.0);
@@ -1012,7 +1003,7 @@ pub fn confirm(
 /// Shows an error; returns `true` when dismissed.
 pub fn error(ctx: &egui::Context, title: &str, message: &str) -> bool {
     let mut close = false;
-    let modal = Modal::new(Id::new("error-dialog")).show(ctx, |ui| {
+    let modal = modal("error-dialog", MARGIN).show(ctx, |ui| {
         ui.set_width(420.0);
         ui.label(RichText::new(title).heading().color(theme::error()));
         ui.add_space(6.0);
@@ -1025,7 +1016,6 @@ pub fn error(ctx: &egui::Context, title: &str, message: &str) -> bool {
     close || modal.should_close()
 }
 
-/// Shows the About box; returns `true` when dismissed.
 /// What the About window asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AboutChoice {
@@ -1034,108 +1024,95 @@ pub enum AboutChoice {
     Licenses,
 }
 
+/// Shows the About window.
 pub fn about(ctx: &egui::Context) -> AboutChoice {
     let mut close = false;
     let mut licenses = false;
-    let modal = Modal::new(Id::new("about-dialog"))
-        .frame(
-            egui::Frame::new()
-                .fill(theme::panel())
-                .stroke(egui::Stroke::new(1.0_f32, theme::bevel_light()))
-                .shadow(egui::Shadow {
-                    offset: [6, 6],
-                    blur: 0,
-                    spread: 0,
-                    color: egui::Color32::from_black_alpha(170),
-                })
-                .inner_margin(egui::Margin::ZERO),
-        )
-        .show(ctx, |ui| {
-            ui.set_width(560.0);
-            ui.spacing_mut().item_spacing.y = 4.0;
-            about_banner(ui);
-            egui::Frame::new()
-                .inner_margin(egui::Margin::symmetric(20, 14))
-                .show(ui, |ui| {
-                    ui.label(format!(
-                        "An independent pixel-art and sprite-animation editor by {}.",
-                        crate::STUDIO_NAME
-                    ));
-                    ui.add_space(6.0);
-                    let repo = format!(
-                        "https://github.com/{}/{}",
-                        crate::release::GITHUB_OWNER,
-                        crate::release::GITHUB_REPO
+    let modal = modal("about-dialog", egui::Margin::ZERO).show(ctx, |ui| {
+        ui.set_width(600.0);
+        ui.spacing_mut().item_spacing.y = 4.0;
+        about_banner(ui);
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(20, 14))
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(
+                        "A small, fast editor for pixel art and frame-by-frame animation. \
+                             Free, open source and fully offline.",
+                    )
+                    .color(theme::text_primary()),
+                );
+                ui.add_space(8.0);
+                egui::Grid::new("about-facts")
+                    .num_columns(2)
+                    .spacing([20.0, 5.0])
+                    .show(ui, |ui| {
+                        fact(ui, "Studio", crate::STUDIO_NAME);
+                        fact(ui, "License", "MIT, with open-source components");
+                        fact(ui, "Made with", "Rust, egui and the Kagero Pixel font");
+                    });
+                ui.add_space(10.0);
+                let repo = format!(
+                    "https://github.com/{}/{}",
+                    crate::release::GITHUB_OWNER,
+                    crate::release::GITHUB_REPO
+                );
+                ui.horizontal(|ui| {
+                    for (name, url) in [
+                        ("Documentation", format!("{repo}/blob/main/docs/README.md")),
+                        ("What's new", format!("{repo}/blob/main/CHANGELOG.md")),
+                        ("GitHub", repo.clone()),
+                        ("Report a bug", format!("{repo}/issues")),
+                    ] {
+                        let text = RichText::new(name).color(theme::accent());
+                        let button = Button::new(text).min_size(Vec2::new(0.0, 28.0));
+                        if ui.add(button).on_hover_text(&url).clicked() {
+                            ctx.open_url(egui::OpenUrl::new_tab(url));
+                        }
+                    }
+                });
+
+                ui.add_space(12.0);
+                caption(ui, "Default shortcuts");
+                ui.add_space(2.0);
+                egui::Grid::new("about-shortcuts")
+                    .num_columns(4)
+                    .spacing([10.0, 5.0])
+                    .show(ui, |ui| {
+                        let rows = [
+                            ("B E G I", "Draw, erase, fill, pick", "M", "Select"),
+                            ("L U", "Line, rectangle", "Ctrl+C Ctrl+V", "Copy, paste"),
+                            ("Space", "Pan (hold)", "Ctrl+Z Ctrl+Y", "Undo, redo"),
+                            ("0 1", "Fit, 100%", "Ctrl+Shift+E", "Export"),
+                            ("X", "Swap colors", "Enter", "Play / stop"),
+                            ("O", "Onion skin", "Alt+N Alt+D", "New, duplicate frame"),
+                        ];
+                        for (k1, v1, k2, v2) in rows {
+                            keycaps(ui, k1);
+                            ui.label(RichText::new(v1).color(theme::text_secondary()));
+                            keycaps(ui, k2);
+                            ui.label(RichText::new(v2).color(theme::text_secondary()));
+                            ui.end_row();
+                        }
+                    });
+
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(format!("© 2026 {}", crate::STUDIO_NAME))
+                            .color(theme::text_secondary()),
                     );
-                    egui::Grid::new("about-facts")
-                        .num_columns(2)
-                        .spacing([16.0, 4.0])
-                        .show(ui, |ui| {
-                            fact(ui, "Studio", |ui| {
-                                ui.label(crate::STUDIO_NAME);
-                            });
-                            fact(ui, "License", |ui| {
-                                ui.label("MIT (dependencies: THIRD_PARTY_LICENSES.md)");
-                            });
-                            fact(ui, "Made with", |ui| {
-                                ui.label("Rust, egui and the Kagero Pixel font");
-                            });
-                            fact(ui, "Links", |ui| {
-                                ui.hyperlink_to(
-                                    "Documentation",
-                                    format!("{repo}/blob/main/docs/README.md"),
-                                );
-                                ui.label(RichText::new("·").color(theme::text_secondary()));
-                                ui.hyperlink_to(
-                                    "Changelog",
-                                    format!("{repo}/blob/main/CHANGELOG.md"),
-                                );
-                                ui.label(RichText::new("·").color(theme::text_secondary()));
-                                ui.hyperlink_to("GitHub", repo.clone());
-                            });
-                        });
-
-                    ui.add_space(12.0);
-                    ui.label(RichText::new("SHORTCUTS").color(theme::text_secondary()));
-                    ui.add_space(2.0);
-                    egui::Grid::new("about-shortcuts")
-                        .num_columns(4)
-                        .spacing([10.0, 5.0])
-                        .show(ui, |ui| {
-                            let rows = [
-                                ("B E G I", "Draw, erase, fill, pick", "M", "Select"),
-                                ("L U", "Line, rectangle", "Ctrl+C Ctrl+V", "Copy, paste"),
-                                ("Space", "Pan (hold)", "Ctrl+Z Ctrl+Y", "Undo, redo"),
-                                ("0 1", "Fit, 100%", "Ctrl+Shift+E", "Export"),
-                                ("X", "Swap colors", "Enter", "Play / stop"),
-                                ("O", "Onion skin", "Alt+N Alt+D", "New, duplicate frame"),
-                            ];
-                            for (k1, v1, k2, v2) in rows {
-                                keycaps(ui, k1);
-                                ui.label(RichText::new(v1).color(theme::text_secondary()));
-                                keycaps(ui, k2);
-                                ui.label(RichText::new(v2).color(theme::text_secondary()));
-                                ui.end_row();
-                            }
-                        });
-
-                    ui.add_space(14.0);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(format!("© 2026 {}", crate::STUDIO_NAME))
-                                .color(theme::text_secondary()),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(accent_button("Close")).clicked() {
-                                close = true;
-                            }
-                            if ui.button("Licenses").clicked() {
-                                licenses = true;
-                            }
-                        });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(accent_button("Close")).clicked() {
+                            close = true;
+                        }
+                        if ui.button("Licenses").clicked() {
+                            licenses = true;
+                        }
                     });
                 });
-        });
+            });
+    });
     if licenses {
         AboutChoice::Licenses
     } else if close || modal.should_close() {
@@ -1154,7 +1131,7 @@ const THIRD_PARTY_TEXT: &str = include_str!("../../THIRD_PARTY_LICENSES.md");
 pub fn licenses(ctx: &egui::Context, tab: &mut u8) -> bool {
     let mut close = false;
     let height = (ctx.screen_rect().height() - 220.0).clamp(240.0, 520.0);
-    let modal = Modal::new(Id::new("licenses-dialog")).show(ctx, |ui| {
+    let modal = modal("licenses-dialog", MARGIN).show(ctx, |ui| {
         ui.set_width(680.0);
         ui.label(
             RichText::new("Licenses")
@@ -1181,67 +1158,77 @@ pub fn licenses(ctx: &egui::Context, tab: &mut u8) -> bool {
                 ui.label(RichText::new(text).monospace().color(theme::text_primary()));
             });
         ui.add_space(8.0);
-        if ui.add(accent_button("Close")).clicked() {
-            close = true;
-        }
+        // A row, so the label is centered in the button.
+        ui.horizontal(|ui| {
+            if ui.add(accent_button("Close")).clicked() {
+                close = true;
+            }
+        });
     });
     !(close || modal.should_close())
 }
 
-/// The dark banner at the top of About: flame, name and version badge.
+/// The dark banner at the top of About: flame, name, version and studio over embers.
 fn about_banner(ui: &mut egui::Ui) {
-    egui::Frame::new()
-        .fill(theme::background())
-        .inner_margin(egui::Margin::symmetric(20, 16))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(Vec2::splat(64.0), egui::Sense::hover());
-                super::icons::paint_bitmap(
-                    ui.painter(),
-                    rect,
-                    &super::icons::LOGO,
-                    super::icons::Tint::Normal,
-                );
-                ui.add_space(12.0);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(
-                        RichText::new("Kagero")
-                            .font(theme::font(3))
-                            .color(theme::text_primary()),
-                    );
-                    ui.label(RichText::new("陽炎 · pixel art editor").color(theme::accent()));
-                    ui.add_space(4.0);
-                    egui::Frame::new()
-                        .fill(theme::ember_deep())
-                        .stroke(egui::Stroke::new(1.0_f32, theme::accent()))
-                        .inner_margin(egui::Margin::symmetric(6, 2))
-                        .show(ui, |ui| {
-                            ui.label(
-                                RichText::new(format!(
-                                    "VERSION {} {}",
-                                    crate::APP_VERSION,
-                                    crate::APP_CHANNEL.to_uppercase()
-                                ))
-                                .color(theme::text_primary()),
-                            );
-                        });
-                });
-            });
-        });
+    let size = Vec2::new(ui.available_width(), 136.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, theme::background());
+    super::widgets::embers(&ui.painter_at(rect), rect);
+    let logo = egui::Rect::from_min_size(rect.min + Vec2::splat(20.0), Vec2::splat(96.0));
+    super::icons::paint_bitmap(
+        ui.painter(),
+        logo,
+        &super::icons::LOGO,
+        super::icons::Tint::Normal,
+    );
+    let text = egui::Rect::from_min_max(
+        egui::pos2(logo.right() + 22.0, rect.top() + 18.0),
+        rect.max - Vec2::splat(12.0),
+    );
+    // A child of its own, so it doesn't move the rest of the window's contents.
+    about_title(&mut ui.new_child(egui::UiBuilder::new().max_rect(text)));
     // A 2-pixel ember rule between the banner and the body.
     let (line, _) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 2.0), egui::Sense::hover());
     ui.painter().rect_filled(line, 0.0, theme::accent_pressed());
 }
 
-fn fact(ui: &mut egui::Ui, name: &str, value: impl FnOnce(&mut egui::Ui)) {
-    ui.label(RichText::new(name).color(theme::text_secondary()));
+/// Name, version and studio in the About banner.
+fn about_title(ui: &mut egui::Ui) {
+    ui.spacing_mut().item_spacing = Vec2::new(8.0, 2.0);
+    ui.label(
+        RichText::new("Kagero")
+            .font(theme::font(3))
+            .color(theme::text_primary()),
+    );
+    ui.label(RichText::new("陽炎 · pixel art editor").color(theme::accent()));
+    ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        value(ui);
+        let version = format!(
+            "VERSION {} {}",
+            crate::APP_VERSION,
+            crate::APP_CHANNEL.to_uppercase()
+        );
+        badge(ui, &version, theme::ember_deep(), theme::accent());
+        let studio = crate::STUDIO_NAME.to_uppercase();
+        badge(ui, &studio, theme::surface(), theme::bevel_light());
     });
+}
+
+/// A small framed label.
+fn badge(ui: &mut egui::Ui, text: &str, fill: egui::Color32, edge: egui::Color32) {
+    egui::Frame::new()
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0_f32, edge))
+        .inner_margin(egui::Margin::symmetric(7, 3))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).small().color(theme::text_primary()));
+        });
+}
+
+fn fact(ui: &mut egui::Ui, name: &str, value: &str) {
+    ui.label(RichText::new(name).color(theme::text_secondary()));
+    ui.label(RichText::new(value).color(theme::text_primary()));
     ui.end_row();
 }
 

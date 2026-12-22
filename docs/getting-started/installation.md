@@ -107,7 +107,7 @@ Each release has `SHA256SUMS.txt` and a minisign signature (`.minisig`).
 ### Checksum (PowerShell)
 
 ```powershell
-Get-FileHash .\kagero-0.4.3-setup.exe -Algorithm SHA256
+Get-FileHash .\kagero-0.4.5-setup.exe -Algorithm SHA256
 ```
 
 Compare the result with the line in `SHA256SUMS.txt`.
@@ -115,7 +115,7 @@ Compare the result with the line in `SHA256SUMS.txt`.
 ### Signature (rsign / minisign)
 
 ```powershell
-rsign verify kagero-0.4.3-setup.exe -P RWSXS+R3BCdmSx47V91P3O9sUYv3G3tdbivI9Dta7p0hSgnJqkRV8wDe
+rsign verify kagero-0.4.5-setup.exe -P RWSXS+R3BCdmSx47V91P3O9sUYv3G3tdbivI9Dta7p0hSgnJqkRV8wDe
 ```
 
 The public key is also in [`kagero.pub`](https://github.com/senzukisu/kagero/blob/main/kagero.pub).

@@ -10,7 +10,7 @@
 * Under each swatch is its **HEX** code. Click it to copy (`#RRGGBB`, or `#RRGGBBAA`
   for translucent colors).
 * **Exact entry** for the primary color:
-  * Type a HEX code (`#RGB`, `#RRGGBB` or `#RRGGBBAA`) and press <kbd>Enter</kbd>. An
+  * Type a HEX code in the field beside the swatches (`#RGB`, `#RRGGBB` or `#RRGGBBAA`) and press <kbd>Enter</kbd>. An
     invalid code turns red and changes nothing.
   * Or drag or type the **R G B A** values (0–255).
 * The **Recent** row keeps the last 12 colors you painted or filled with.

@@ -20,6 +20,7 @@ pub mod timeline;
 pub mod title_bar;
 pub mod tool_options;
 pub mod toolbar;
+pub mod widgets;
 
 use std::path::PathBuf;
 
@@ -27,6 +28,20 @@ use crate::core::selection::SelRect;
 use crate::core::Rgba;
 use crate::editor::{ToolKind, Transform};
 use crate::export::ExportKind;
+
+/// The right panel with colors and layers. Its minimum width fits every row, so the
+/// contents never change it.
+pub fn side_panel() -> egui::SidePanel {
+    egui::SidePanel::right("side-panel")
+        .frame(
+            egui::Frame::new()
+                .fill(crate::theme::panel())
+                .inner_margin(egui::Margin::same(10)),
+        )
+        .resizable(true)
+        .default_width(290.0)
+        .width_range(284.0..=420.0)
+}
 
 /// Every user action that the app knows how to perform.
 #[derive(Debug, Clone, PartialEq)]

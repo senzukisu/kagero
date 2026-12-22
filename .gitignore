@@ -3,5 +3,9 @@
 .*.tmp
 /dist
 
-# Python caches (scripts/build-font.py)
+# Python caches
 __pycache__/
+
+# Kept locally only, not part of the public repository.
+/scripts/
+/tests/

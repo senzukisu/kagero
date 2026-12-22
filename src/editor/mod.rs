@@ -81,9 +81,9 @@ pub struct Editor {
     stroke: Option<Stroke>,
     dirty: Option<Dirty>,
     read_only: bool,
-    /// Pixels copied with Ctrl+C / Ctrl+X (kept when another document opens).
     /// The Crop tool's frame while it is being adjusted (not part of the document).
     pub crop_rect: Option<crate::core::selection::SelRect>,
+    /// Pixels copied with Ctrl+C / Ctrl+X (kept when another document opens).
     pub clipboard: Option<Clipboard>,
     /// Last color painted with, for the "recent colors" list.
     used_color: Option<Rgba>,
@@ -449,7 +449,6 @@ impl Editor {
         }
     }
 
-    /// Puts back every pixel the stroke has touched so far.
     /// Pixel-perfect strokes: before painting `next`, takes back the previous pixel
     /// when it only forms an "L" corner between its neighbors (a doubled pixel).
     fn pixel_perfect_step(&mut self, stroke: &mut Stroke, next: (i32, i32)) {
@@ -486,6 +485,7 @@ impl Editor {
         }
     }
 
+    /// Puts back every pixel the stroke has touched so far.
     fn restore(&mut self, stroke: &mut Stroke) {
         let w = self.doc.width();
         let Some(cel) = self.doc.cel_by_id_mut(stroke.frame, stroke.layer) else {

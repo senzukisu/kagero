@@ -131,8 +131,8 @@ error during saving leaves the previous file intact.
 
 ## Compatibility tests
 
-`tests/fixtures/` holds one small project per format version, written by
-`scripts/make-test-fixtures.py` from this description rather than by Kagero:
+One small project per format version is written by a separate script from this
+description rather than by Kagero, and opened before every release:
 
 | File | Version | Checks |
 |------|---------|--------|
@@ -140,9 +140,9 @@ error during saving leaves the previous file intact.
 | `v2-animation.kgr` | 2 | frame ids and durations, layer ids that aren't 1, 2, 3…, defaults for opacity, locks and tags |
 | `v3-opacity-tags.kgr` | 3 | layer opacity in compositing, lock and alpha lock, frame tags |
 
-`tests/fixtures.rs` opens each one, saves and reopens it, and opens 400 damaged copies
-of each (flipped bytes, cut-off files, inserted or removed bytes): every copy is either
-refused with an error or opens as a valid document, and none crashes the reader.
+Each one is opened, saved and reopened, and 400 damaged copies of each (flipped bytes,
+cut-off files, inserted or removed bytes) are opened too: every copy is either refused
+with an error or opens as a valid document, and none crashes the reader.
 
 ## Versioning policy
 

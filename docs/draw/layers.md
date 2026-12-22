@@ -1,7 +1,8 @@
 # Layers
 
 Layers are listed **top layer first** below the colors. The active layer has an amber
-bar; everything you draw goes there.
+bar; everything you draw goes there. The small picture in each row shows that layer in
+the current frame.
 
 | Action | How |
 |--------|-----|

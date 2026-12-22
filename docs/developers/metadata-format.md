@@ -117,5 +117,5 @@ playback order).
   `{ "name", "from", "to", "direction": "forward", "color": "#rrggbbff" }`. Positions
   count the frames in playback order, from 0.
 
-Implementation: `src/export/metadata.rs`. Round-trip tests: `tests/export.rs`
+Implementation: `src/export/metadata.rs`
 (`sheet_with_json_metadata_round_trips`).

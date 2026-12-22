@@ -1,33 +1,85 @@
 //! Layers panel. Rows are listed top layer first, like a stack seen from above.
 
-use egui::{Color32, Rect, RichText, Sense, Vec2};
+use std::collections::HashMap;
+
+use egui::{Color32, ColorImage, Rect, RichText, Sense, TextureHandle, Vec2};
 
 use super::icons::{icon_button, Icon};
 use super::Command;
-use crate::core::MAX_LAYER_NAME_CHARS;
+use crate::core::{Document, FrameId, LayerId, MAX_LAYER_NAME_CHARS};
 use crate::editor::Editor;
 use crate::theme;
 
 /// An inline rename in progress: layer index and the edited text.
 pub type RenameState = Option<(usize, String)>;
 
+/// Height of a layer row, and the side of its thumbnail.
+const ROW_HEIGHT: f32 = 38.0;
+const THUMB_BOX: f32 = 30.0;
+/// Largest thumbnail texture side in pixels.
+const THUMB_PIXELS: u32 = 64;
+
+/// What a cached thumbnail shows: the frame and its revision.
+type ThumbKey = (FrameId, u64);
+
+/// Cached thumbnails of the layers in the current frame.
+#[derive(Default)]
+pub struct LayerThumbs(HashMap<LayerId, (ThumbKey, TextureHandle)>);
+
+impl LayerThumbs {
+    /// Drops all thumbnails (e.g. when another document opens).
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    /// The thumbnail of layer `index`, rebuilt when the frame's pixels changed. During
+    /// a stroke the last one is kept.
+    fn get(&mut self, ctx: &egui::Context, editor: &Editor, index: usize) -> Option<TextureHandle> {
+        let doc = editor.document();
+        let id = doc.layers().get(index)?.id;
+        let frame = doc.active_frame();
+        let key = (frame.id, frame.revision());
+        if let Some((old, texture)) = self.0.get_mut(&id) {
+            if *old != key && !editor.is_stroking() {
+                texture.set(thumbnail(doc, index)?, egui::TextureOptions::NEAREST);
+                *old = key;
+            }
+            return Some(texture.clone());
+        }
+        let texture = ctx.load_texture(
+            format!("layer-{}", id.0),
+            thumbnail(doc, index)?,
+            egui::TextureOptions::NEAREST,
+        );
+        self.0.insert(id, (key, texture.clone()));
+        Some(texture)
+    }
+}
+
+/// Nearest-neighbor thumbnail of one layer in the active frame.
+fn thumbnail(doc: &Document, layer: usize) -> Option<ColorImage> {
+    let cel = doc.cel(doc.active_frame_index(), layer)?;
+    Some(super::widgets::sample(
+        (cel.width(), cel.height()),
+        THUMB_PIXELS,
+        |x, y| cel.get(x, y).unwrap_or_default(),
+    ))
+}
+
 pub fn show(
     ui: &mut egui::Ui,
     editor: &Editor,
     rename: &mut RenameState,
+    thumbs: &mut LayerThumbs,
     commands: &mut Vec<Command>,
 ) {
     let doc = editor.document();
     let active = doc.active_index();
     let count = doc.layer_count();
+    thumbs.0.retain(|id, _| doc.index_of(*id).is_some());
 
     ui.horizontal(|ui| {
-        ui.label(
-            RichText::new("LAYERS")
-                .small()
-                .strong()
-                .color(theme::text_secondary()),
-        );
+        super::widgets::section(ui, "Layers");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             if icon_button(
@@ -99,11 +151,13 @@ pub fn show(
                 let Some(layer) = doc.layers().get(index) else {
                     continue;
                 };
-                let row_height = 30.0;
                 let (row_rect, row_resp) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), row_height),
+                    Vec2::new(ui.available_width(), ROW_HEIGHT),
                     Sense::click(),
                 );
+                if !ui.is_rect_visible(row_rect) {
+                    continue;
+                }
                 let selected = index == active;
                 let bg = if selected {
                     theme::surface_hover()
@@ -114,13 +168,13 @@ pub fn show(
                 };
                 ui.painter().rect_filled(row_rect, theme::RADIUS as f32, bg);
                 if selected {
-                    let bar = Rect::from_min_size(row_rect.min, Vec2::new(3.0, row_height));
+                    let bar = Rect::from_min_size(row_rect.min, Vec2::new(3.0, ROW_HEIGHT));
                     ui.painter().rect_filled(bar, 0.0, theme::accent());
                 }
 
                 // Visibility toggle on the left.
                 let eye_rect =
-                    Rect::from_min_size(row_rect.min + Vec2::new(6.0, 1.0), Vec2::splat(28.0));
+                    Rect::from_min_size(row_rect.min + Vec2::new(6.0, 5.0), Vec2::splat(28.0));
                 let eye_icon = if layer.visible {
                     Icon::EyeOpen
                 } else {
@@ -138,9 +192,22 @@ pub fn show(
                     commands.push(Command::ToggleLayerVisibility(index));
                 }
 
+                let thumb_rect = Rect::from_min_size(
+                    row_rect.min + Vec2::new(38.0, (ROW_HEIGHT - THUMB_BOX) / 2.0),
+                    Vec2::splat(THUMB_BOX),
+                );
+                let texture = thumbs.get(ui.ctx(), editor, index);
+                super::widgets::thumbnail(ui.painter(), thumb_rect, 4, texture.as_ref());
+                let edge = if selected {
+                    theme::accent()
+                } else {
+                    theme::bevel_dark()
+                };
+                super::widgets::outline(ui.painter(), thumb_rect, edge);
+
                 let name_rect = Rect::from_min_max(
-                    row_rect.min + Vec2::new(40.0, 3.0),
-                    row_rect.max - Vec2::new(6.0, 3.0),
+                    row_rect.min + Vec2::new(76.0, 7.0),
+                    row_rect.max - Vec2::new(6.0, 7.0),
                 );
                 let renaming_this = matches!(rename, Some((i, _)) if *i == index);
                 if renaming_this {
@@ -211,6 +278,8 @@ pub fn show(
                     }
                 }
 
+                // `put` moved the cursor back up into this row.
+                ui.advance_cursor_after_rect(row_rect);
                 if row_resp.clicked() && !eye.hovered() {
                     commands.push(Command::SelectLayer(index));
                 }

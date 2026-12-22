@@ -8,7 +8,7 @@
 
 use std::io::Write;
 
-use super::render::FrameImage;
+use super::render::{encode_frames, scale_nearest, scaled_size, FrameImage};
 use super::{still, ExportError, GifLoop};
 
 /// Largest side of a lossless WebP image (14-bit size fields).
@@ -64,22 +64,25 @@ fn image_chunks(file: &[u8]) -> Result<Vec<u8>, ExportError> {
     Ok(out)
 }
 
-/// Encodes already-scaled frames (all the same size) as an animated WebP.
+/// Encodes unscaled frames (all the same size), enlarged `scale` times, as an animated
+/// WebP.
 pub fn encode(
     frames: &[FrameImage],
+    scale: u32,
     looping: GifLoop,
     out: &mut dyn Write,
     canceled: &dyn Fn() -> bool,
     progress: &mut dyn FnMut(usize),
 ) -> Result<(), ExportError> {
     let first = frames.first().ok_or(ExportError::NoFrames)?;
-    let (w, h) = first.image.dimensions();
+    let size = first.image.dimensions();
+    let (w, h) = scaled_size(size.0, size.1, scale)?;
     if w == 0 || h == 0 || w > WEBP_MAX_SIDE || h > WEBP_MAX_SIDE {
         return Err(ExportError::Invalid(format!(
             "animated WebP frames can be at most {WEBP_MAX_SIDE}×{WEBP_MAX_SIDE} px"
         )));
     }
-    if frames.iter().any(|f| f.image.dimensions() != (w, h)) {
+    if frames.iter().any(|f| f.image.dimensions() != size) {
         return Err(ExportError::Invalid(
             "all animation frames must have the same size".into(),
         ));
@@ -98,25 +101,30 @@ pub fn encode(
     let mut anim = vec![0, 0, 0, 0];
     anim.extend_from_slice(&loops.to_le_bytes());
     chunk(&mut body, b"ANIM", &anim)?;
-    for (i, frame) in frames.iter().enumerate() {
-        if canceled() {
-            return Err(ExportError::Canceled);
-        }
-        let mut still_file = Vec::new();
-        still::encode_webp(&frame.image, &mut still_file)?;
-        let image = image_chunks(&still_file)?;
-        let mut anmf = Vec::with_capacity(16 + image.len());
-        u24(&mut anmf, 0); // x / 2
-        u24(&mut anmf, 0); // y / 2
-        u24(&mut anmf, w - 1);
-        u24(&mut anmf, h - 1);
-        u24(&mut anmf, frame.duration_ms.clamp(1, MAX_DURATION_MS));
-        // Reserved bits, blending = do not blend (bit 1), disposal = none (bit 0).
-        anmf.push(0b10);
-        anmf.extend_from_slice(&image);
-        chunk(&mut body, b"ANMF", &anmf)?;
-        progress(i + 1);
-    }
+    encode_frames(
+        frames,
+        scale,
+        canceled,
+        |frame| {
+            let mut still_file = Vec::new();
+            still::encode_webp(&scale_nearest(&frame.image, scale)?, &mut still_file)?;
+            image_chunks(&still_file)
+        },
+        |i, image| {
+            let mut anmf = Vec::with_capacity(16 + image.len());
+            u24(&mut anmf, 0); // x / 2
+            u24(&mut anmf, 0); // y / 2
+            u24(&mut anmf, w - 1);
+            u24(&mut anmf, h - 1);
+            u24(&mut anmf, frames[i].duration_ms.clamp(1, MAX_DURATION_MS));
+            // Reserved bits, blending = do not blend (bit 1), disposal = none (bit 0).
+            anmf.push(0b10);
+            anmf.extend_from_slice(&image);
+            chunk(&mut body, b"ANMF", &anmf)?;
+            progress(i + 1);
+            Ok(())
+        },
+    )?;
     let size = u32::try_from(body.len() + 4)
         .map_err(|_| ExportError::Invalid("the animation is too large for WebP (4 GiB)".into()))?;
     out.write_all(b"RIFF")?;

@@ -19,7 +19,7 @@ use std::io::Write;
 
 use gif::{DisposalMethod, Encoder, Frame, Repeat};
 
-use super::render::FrameImage;
+use super::render::{encode_frames, scale_nearest, scaled_size, upscale, FrameImage};
 use super::{ExportError, GifLoop, GifOptions};
 use crate::core::Rgba;
 
@@ -169,12 +169,8 @@ fn build_palette(frames: &[FrameImage], options: &GifOptions) -> Palette {
 }
 
 /// Maps one frame to palette indices (0 = transparent).
-fn index_frame(
-    f: &FrameImage,
-    palette: &Palette,
-    options: &GifOptions,
-    memo: &mut ColorMap<u8>,
-) -> Vec<u8> {
+fn index_frame(f: &FrameImage, palette: &Palette, options: &GifOptions) -> Vec<u8> {
+    let memo = &mut ColorMap::default();
     let (w, h) = (f.image.width() as usize, f.image.height() as usize);
     let pixels = f.image.as_raw();
     let mut out = vec![0u8; w * h];
@@ -228,22 +224,26 @@ fn index_frame(
     out
 }
 
-/// Encodes frames (all the same size) as an animated GIF.
+/// Encodes unscaled frames (all the same size), enlarged `scale` times, as an animated
+/// GIF. Colors are analyzed and mapped before scaling: the result is the same, with
+/// `scale²` times fewer pixels to look at.
 pub fn encode(
     frames: &[FrameImage],
+    scale: u32,
     options: &GifOptions,
     out: &mut dyn Write,
     cancel: &dyn Fn() -> bool,
     progress: &mut dyn FnMut(usize),
 ) -> Result<GifReport, ExportError> {
     let first = frames.first().ok_or(ExportError::NoFrames)?;
-    let (w, h) = first.image.dimensions();
+    let size = first.image.dimensions();
+    let (w, h) = scaled_size(size.0, size.1, scale)?;
     if w > GIF_MAX_SIDE || h > GIF_MAX_SIDE {
         return Err(ExportError::Invalid(format!(
             "GIF images can be at most {GIF_MAX_SIDE} px wide and tall"
         )));
     }
-    if frames.iter().any(|f| f.image.dimensions() != (w, h)) {
+    if frames.iter().any(|f| f.image.dimensions() != size) {
         return Err(ExportError::Invalid(
             "all GIF frames must have the same size".into(),
         ));
@@ -257,58 +257,44 @@ pub fn encode(
             .set_repeat(Repeat::Infinite)
             .map_err(|e| ExportError::encode("GIF", e))?;
     }
-    // Index and compress a batch of frames in parallel, then write them in order.
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
-    let mut done = 0;
-    for batch in frames.chunks(threads * 2) {
-        if cancel() {
-            return Err(ExportError::Canceled);
-        }
-        let encoded: Vec<Frame<'static>> = std::thread::scope(|s| {
-            let workers: Vec<_> = batch
-                .chunks(batch.len().div_ceil(threads))
-                .map(|part| {
-                    let palette = &palette;
-                    s.spawn(move || {
-                        let mut memo = ColorMap::default();
-                        part.iter()
-                            .map(|f| {
-                                let mut frame = Frame {
-                                    width: w as u16,
-                                    height: h as u16,
-                                    delay: delay_cs(f.duration_ms),
-                                    // Clear to transparent before the next frame so
-                                    // transparent areas stay clear.
-                                    dispose: DisposalMethod::Background,
-                                    transparent: Some(0),
-                                    buffer: std::borrow::Cow::Owned(index_frame(
-                                        f, palette, options, &mut memo,
-                                    )),
-                                    ..Frame::default()
-                                };
-                                frame.make_lzw_pre_encoded();
-                                frame
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            workers
-                .into_iter()
-                .flat_map(|w| w.join().unwrap_or_default())
-                .collect()
-        });
-        if encoded.len() != batch.len() {
-            return Err(ExportError::encode("GIF", "a worker thread failed"));
-        }
-        for frame in &encoded {
+    encode_frames(
+        frames,
+        scale,
+        cancel,
+        |f| {
+            let buffer = if options.dither && matches!(palette, Palette::Quantized(..)) {
+                // Dithering works on the final pixels, so scale first.
+                let scaled = FrameImage {
+                    image: scale_nearest(&f.image, scale)?,
+                    ..f.clone()
+                };
+                index_frame(&scaled, &palette, options)
+            } else {
+                let small = index_frame(f, &palette, options);
+                upscale::<1>(&small, f.image.width() as usize, scale as usize)
+            };
+            let mut frame = Frame {
+                width: w as u16,
+                height: h as u16,
+                delay: delay_cs(f.duration_ms),
+                // Clear to transparent before the next frame so transparent areas stay
+                // clear.
+                dispose: DisposalMethod::Background,
+                transparent: Some(0),
+                buffer: std::borrow::Cow::Owned(buffer),
+                ..Frame::default()
+            };
+            frame.make_lzw_pre_encoded();
+            Ok(frame)
+        },
+        |i, frame| {
             encoder
-                .write_lzw_pre_encoded_frame(frame)
+                .write_lzw_pre_encoded_frame(&frame)
                 .map_err(|e| ExportError::encode("GIF", e))?;
-            done += 1;
-            progress(done);
-        }
-    }
+            progress(i + 1);
+            Ok(())
+        },
+    )?;
     drop(encoder);
     Ok(report)
 }

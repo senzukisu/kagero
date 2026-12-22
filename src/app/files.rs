@@ -21,6 +21,7 @@ impl KageroApp {
         self.rename = None;
         self.canvas.reset();
         self.timeline.clear();
+        self.layer_thumbs.clear();
     }
 
     pub(super) fn create_document(&mut self, state: &NewDocumentState) {

@@ -11,7 +11,7 @@ size the Image tab's **Auto size** or scale gives.)
 | **Animation** | An animated GIF or animated WebP | [Animations: GIF and WebP](animated-export.md) |
 | **Sprite Sheet** | One image with all frames, plus optional JSON | [Sprite sheets](sprite-sheets.md) |
 
-<img src="../images/export-image.png" alt="The Export dialog on the Image tab: PNG at 400%, all 8 frames, file names, a preview and the folder">
+<img src="../images/export-image.png" alt="The Export dialog on the Image tab: PNG, all 8 frames, automatic size, file names, a preview and the folder">
 
 *The Image tab. Every tab has a live preview and shows the output size.*
 

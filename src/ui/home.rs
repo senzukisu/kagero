@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-use egui::{Align, Button, Frame, Layout, Margin, RichText, Vec2};
+use egui::{Align, Button, Frame, Layout, Margin, Rect, RichText, Sense, Vec2};
 
-use super::icons::{paint_bitmap, Tint, LOGO};
+use super::icons::{bevel, paint_bitmap, paint_icon, Icon, Tint, LOGO};
 use super::Command;
 use crate::theme;
 
@@ -12,6 +12,7 @@ use crate::theme;
 const CONTENT_HEIGHT: f32 = 360.0;
 
 pub fn show(ui: &mut egui::Ui, recent: &[PathBuf], commands: &mut Vec<Command>) {
+    super::widgets::embers(ui.painter(), ui.max_rect());
     let avail = ui.available_size();
     let card_width = 760.0_f32.min(avail.x - 32.0).max(320.0);
     // Card (content + margins) plus the footer line below it.
@@ -88,35 +89,72 @@ fn brand_column(ui: &mut egui::Ui, commands: &mut Vec<Command>) {
     );
     ui.add_space(24.0);
 
-    let size = Vec2::new(220.0, 36.0);
-    let create = Button::new(
-        RichText::new("Create New")
-            .strong()
-            .color(theme::on_accent()),
-    )
-    .fill(theme::accent())
-    .min_size(size);
-    if ui.add(create).on_hover_text("Ctrl+N").clicked() {
+    let create = action(ui, Icon::Plus, "Create New", "Ctrl+N", true);
+    if create.clicked() {
         commands.push(Command::NewDocument);
     }
     ui.add_space(4.0);
-    let open = Button::new(RichText::new("Open Project").strong()).min_size(size);
-    if ui
-        .add(open)
-        .on_hover_text("Open a .kgr project or a .png image (Ctrl+O)")
-        .clicked()
-    {
+    let open = action(ui, Icon::Duplicate, "Open Project", "Ctrl+O", false)
+        .on_hover_text("Open a .kgr project or a .png image");
+    if open.clicked() {
         commands.push(Command::Open);
     }
 }
 
-fn recent_column(ui: &mut egui::Ui, recent: &[PathBuf], commands: &mut Vec<Command>) {
-    ui.label(
-        RichText::new("RECENT PROJECTS")
-            .small()
-            .strong()
-            .color(theme::text_secondary()),
+/// A wide button with an icon on the left and its shortcut on the right.
+fn action(ui: &mut egui::Ui, icon: Icon, text: &str, key: &str, primary: bool) -> egui::Response {
+    let size = Vec2::new(240.0_f32.min(ui.available_width()), 40.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    let pressed = resp.is_pointer_button_down_on();
+    let (fill, color, dim) = match (primary, resp.hovered()) {
+        (true, true) => (
+            theme::accent_pressed(),
+            theme::on_accent(),
+            theme::on_accent(),
+        ),
+        (true, false) => (theme::accent(), theme::on_accent(), theme::on_accent()),
+        (false, true) => (
+            theme::surface_hover(),
+            theme::text_primary(),
+            theme::text_secondary(),
+        ),
+        (false, false) => (
+            theme::surface(),
+            theme::text_primary(),
+            theme::text_secondary(),
+        ),
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, fill);
+    bevel(painter, rect, !pressed);
+    if resp.has_focus() {
+        super::widgets::outline(painter, rect, theme::text_primary());
+    }
+    let icon_rect = Rect::from_center_size(
+        egui::pos2(rect.left() + 22.0, rect.center().y),
+        Vec2::splat(16.0),
     );
+    paint_icon(painter, icon_rect, icon, Tint::Normal);
+    painter.text(
+        egui::pos2(rect.left() + 42.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        text,
+        theme::font(1),
+        color,
+    );
+    painter.text(
+        egui::pos2(rect.right() - 12.0, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        key,
+        egui::TextStyle::Small.resolve(ui.style()),
+        dim,
+    );
+    resp
+}
+
+fn recent_column(ui: &mut egui::Ui, recent: &[PathBuf], commands: &mut Vec<Command>) {
+    super::widgets::section(ui, "Recent projects");
     ui.add_space(6.0);
     if recent.is_empty() {
         ui.label(
@@ -126,50 +164,88 @@ fn recent_column(ui: &mut egui::Ui, recent: &[PathBuf], commands: &mut Vec<Comma
         return;
     }
     egui::ScrollArea::vertical()
-        .max_height(330.0)
+        .max_height(CONTENT_HEIGHT - 30.0)
         .auto_shrink([false, true])
         .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
             for path in recent {
-                let exists = path.exists();
-                let name = path.file_name().map_or_else(
-                    || path.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                );
-                let dir = path
-                    .parent()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_default();
-                ui.horizontal(|ui| {
-                    let title_color = if exists {
-                        theme::text_primary()
-                    } else {
-                        theme::text_secondary()
-                    };
-                    let text = RichText::new(&name).color(title_color);
-                    let resp = ui
-                        .add_enabled(exists, Button::new(text).frame(false))
-                        .on_hover_text(path.display().to_string())
-                        .on_disabled_hover_text("File not found");
-                    if resp.clicked() {
-                        commands.push(Command::OpenPath(path.clone()));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .small_button("×")
-                            .on_hover_text("Remove from the list")
-                            .clicked()
-                        {
-                            commands.push(Command::RemoveRecent(path.clone()));
-                        }
-                    });
-                });
-                let sub = if exists {
-                    dir
-                } else {
-                    format!("Missing · {dir}")
-                };
-                ui.label(RichText::new(sub).small().color(theme::text_secondary()));
-                ui.add_space(6.0);
+                recent_row(ui, path, commands);
             }
         });
+}
+
+/// One recent project: the whole row opens it, × removes it from the list.
+fn recent_row(ui: &mut egui::Ui, path: &std::path::Path, commands: &mut Vec<Command>) {
+    let exists = path.exists();
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let dir = path
+        .parent()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    let sense = if exists {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), sense);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, exists, &name));
+    let hovered = ui.rect_contains_pointer(rect);
+    if hovered && exists {
+        ui.painter().rect_filled(rect, 0.0, theme::surface());
+        let bar = Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height()));
+        ui.painter().rect_filled(bar, 0.0, theme::accent());
+    }
+    let icon_rect = Rect::from_center_size(
+        egui::pos2(rect.left() + 22.0, rect.center().y),
+        Vec2::splat(16.0),
+    );
+    let (tint, color, sub) = if exists {
+        (Tint::Normal, theme::text_primary(), dir)
+    } else {
+        (
+            Tint::Disabled,
+            theme::text_secondary(),
+            format!("Missing · {dir}"),
+        )
+    };
+    paint_icon(ui.painter(), icon_rect, Icon::Palette, tint);
+    // Long names and folders end before the × button.
+    let text_rect = Rect::from_min_max(
+        rect.min + Vec2::new(42.0, 6.0),
+        rect.max - Vec2::new(36.0, 6.0),
+    );
+    let line = |text: String, font: egui::FontId, color| {
+        let mut job = egui::text::LayoutJob::simple_singleline(text, font, color);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(text_rect.width());
+        ui.fonts(|f| f.layout_job(job))
+    };
+    let title = line(name, theme::font(1), color);
+    let small = egui::TextStyle::Small.resolve(ui.style());
+    let sub = line(sub, small, theme::text_secondary());
+    let sub_pos = text_rect.left_bottom() - Vec2::new(0.0, sub.size().y);
+    ui.painter().galley(text_rect.min, title, color);
+    ui.painter().galley(sub_pos, sub, theme::text_secondary());
+
+    let close = Rect::from_center_size(
+        egui::pos2(rect.right() - 18.0, rect.center().y),
+        Vec2::splat(22.0),
+    );
+    let remove = ui
+        .put(close, Button::new("×").frame(hovered))
+        .on_hover_text("Remove from the list");
+    // `put` moved the cursor back up to the button.
+    ui.advance_cursor_after_rect(rect);
+    if remove.clicked() {
+        commands.push(Command::RemoveRecent(path.to_path_buf()));
+    } else if resp.clicked() {
+        commands.push(Command::OpenPath(path.to_path_buf()));
+    }
+    if exists {
+        resp.on_hover_text(path.display().to_string());
+    } else {
+        resp.on_hover_text("File not found");
+    }
 }

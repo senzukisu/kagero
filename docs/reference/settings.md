@@ -110,7 +110,7 @@ possible failure, so keep saving your projects.
 
 ### Plugins
 
-<img src="../images/settings-plugins.png" alt="Settings, Plugins page: the safety note and the installed Example Tools plugin with its switch" width="560">
+<img src="../images/settings-plugins.png" alt="Settings, Plugins page: the safety note, the list of installed plugins and the buttons to manage them" width="560">
 
 ### Themes
 

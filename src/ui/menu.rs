@@ -28,6 +28,7 @@ pub struct MenuState<'a> {
 
 pub fn show(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
     egui::menu::bar(ui, |ui| {
+        ui.spacing_mut().button_padding.x = 7.0;
         ui.menu_button("File", |ui| file_menu(ui, state, commands));
         ui.menu_button("Edit", |ui| edit_menu(ui, state, commands));
         ui.menu_button("Image", |ui| image_menu(ui, state, commands));

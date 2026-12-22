@@ -146,12 +146,7 @@ impl Timeline {
         let editable = !playing;
         ui.spacing_mut().item_spacing.x = 3.0;
 
-        ui.label(
-            RichText::new("TIMELINE")
-                .small()
-                .strong()
-                .color(theme::text_secondary()),
-        );
+        super::widgets::section(ui, "Timeline");
         ui.add_space(6.0);
         if icon_button(
             ui,
@@ -453,7 +448,7 @@ impl Timeline {
                     ui.spacing_mut().item_spacing.x = CARD_GAP;
                     for (index, frame) in doc.frames().iter().enumerate() {
                         let (rect, resp) = ui.allocate_exact_size(
-                            Vec2::new(CARD_WIDTH, THUMB_BOX + 34.0),
+                            Vec2::new(CARD_WIDTH, THUMB_BOX + 36.0),
                             Sense::click(),
                         );
                         if index == active && playing {
@@ -575,26 +570,33 @@ impl Timeline {
                         });
                     }
                     ui.add_space(4.0);
-                    let (rect, resp) =
-                        ui.allocate_exact_size(Vec2::new(36.0, THUMB_BOX), Sense::click());
+                    let (slot, resp) =
+                        ui.allocate_exact_size(Vec2::new(36.0, THUMB_BOX + 36.0), Sense::click());
+                    let rect = Rect::from_min_size(
+                        slot.min + Vec2::new(0.0, 5.0),
+                        Vec2::new(36.0, THUMB_BOX),
+                    );
                     let enabled = !playing && doc.can_add_frame().is_ok();
-                    let color = if resp.hovered() && enabled {
+                    let hovered = resp.hovered() && enabled;
+                    if hovered {
+                        ui.painter()
+                            .rect_filled(rect, 0.0, theme::surface_hover());
+                    }
+                    let border = if hovered {
                         theme::accent()
                     } else {
                         theme::border()
                     };
-                    ui.painter().rect_stroke(
-                        rect,
-                        theme::RADIUS as f32,
-                        Stroke::new(1.0_f32, color),
-                        StrokeKind::Inside,
-                    );
-                    ui.painter().text(
-                        rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        "+",
-                        theme::font(2),
-                        color,
+                    super::widgets::outline(ui.painter(), rect, border);
+                    super::icons::paint_icon(
+                        ui.painter(),
+                        Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
+                        Icon::Plus,
+                        if enabled {
+                            super::icons::Tint::Normal
+                        } else {
+                            super::icons::Tint::Disabled
+                        },
                     );
                     if resp.on_hover_text("New empty frame").clicked() && enabled {
                         commands.push(Command::AddFrame);
@@ -639,14 +641,9 @@ impl Timeline {
                 fill = fill.gamma_multiply(0.85);
             }
             let painter = ui.painter();
-            painter.rect_filled(bar, 3.0, fill);
+            painter.rect_filled(bar, 0.0, fill);
             if looping {
-                painter.rect_stroke(
-                    bar,
-                    3.0,
-                    Stroke::new(1.5_f32, theme::text_primary()),
-                    StrokeKind::Inside,
-                );
+                super::widgets::outline(painter, bar, theme::text_primary());
             }
             // Dark text on light colors, light text on dark ones.
             let luma =
@@ -768,36 +765,10 @@ fn paint_card(
     };
     painter.rect_filled(rect, theme::RADIUS as f32, bg);
     let box_rect = Rect::from_min_size(
-        rect.min + Vec2::new((CARD_WIDTH - THUMB_BOX) / 2.0, 3.0),
+        rect.min + Vec2::new((CARD_WIDTH - THUMB_BOX) / 2.0, 5.0),
         Vec2::splat(THUMB_BOX),
     );
-    // A small fixed checkerboard tells transparency apart from dark pixels.
-    let cell = THUMB_BOX / 6.0;
-    painter.rect_filled(box_rect, 0.0, theme::checker_dark());
-    for cy in 0..6 {
-        for cx in 0..6 {
-            if (cx + cy) % 2 == 0 {
-                let min = box_rect.min + Vec2::new(cx as f32 * cell, cy as f32 * cell);
-                painter.rect_filled(
-                    Rect::from_min_size(min, Vec2::splat(cell)),
-                    0.0,
-                    theme::checker_light(),
-                );
-            }
-        }
-    }
-    if let Some(tex) = texture {
-        let [tw, th] = tex.size();
-        let scale = (THUMB_BOX / tw.max(1) as f32).min(THUMB_BOX / th.max(1) as f32);
-        let size = Vec2::new(tw as f32, th as f32) * scale;
-        let img_rect = Rect::from_center_size(box_rect.center(), size);
-        painter.image(
-            tex.id(),
-            img_rect,
-            Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    }
+    super::widgets::thumbnail(painter, box_rect, 6, texture);
     let border = if active {
         theme::accent()
     } else if selected {
@@ -807,7 +778,7 @@ fn paint_card(
     };
     painter.rect_stroke(
         box_rect,
-        2.0,
+        0.0,
         Stroke::new(if active || selected { 2.0_f32 } else { 1.0_f32 }, border),
         StrokeKind::Outside,
     );
@@ -824,32 +795,19 @@ fn paint_card(
         number_color,
     );
     painter.text(
-        egui::Pos2::new(rect.center().x, box_rect.max.y + 17.0),
+        egui::Pos2::new(rect.center().x, box_rect.max.y + 18.0),
         egui::Align2::CENTER_TOP,
         format!("{duration} ms"),
-        theme::font(1),
+        egui::TextStyle::Small.resolve(ui.style()),
         theme::text_secondary(),
     );
 }
 
 /// Nearest-neighbor thumbnail of a frame, sampling only the pixels it needs.
 pub fn thumbnail(doc: &Document, frame: usize) -> ColorImage {
-    let (w, h) = (doc.width(), doc.height());
-    let scale = (THUMB_PIXELS as f32 / w as f32)
-        .min(THUMB_PIXELS as f32 / h as f32)
-        .min(1.0);
-    let tw = ((w as f32 * scale).round() as u32).max(1);
-    let th = ((h as f32 * scale).round() as u32).max(1);
-    let mut bytes = Vec::with_capacity((tw * th * 4) as usize);
-    for ty in 0..th {
-        let y = ((ty as f32 + 0.5) * h as f32 / th as f32) as i32;
-        for tx in 0..tw {
-            let x = ((tx as f32 + 0.5) * w as f32 / tw as f32) as i32;
-            let px = doc.composite_frame_pixel(frame, x, y).unwrap_or_default();
-            bytes.extend_from_slice(&px.0);
-        }
-    }
-    ColorImage::from_rgba_unmultiplied([tw as usize, th as usize], &bytes)
+    super::widgets::sample((doc.width(), doc.height()), THUMB_PIXELS, |x, y| {
+        doc.composite_frame_pixel(frame, x, y).unwrap_or_default()
+    })
 }
 
 #[cfg(test)]

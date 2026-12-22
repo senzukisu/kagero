@@ -5,7 +5,7 @@
 <h1 align="center">Kagero documentation</h1>
 
 <p align="center">
-  <b>Kagero 0.4.3 Beta</b> · Windows 10/11 ·
+  <b>Kagero 0.4.5 Beta</b> · Windows 10/11 ·
   <a href="https://github.com/senzukisu/kagero/releases/latest">Download</a> ·
   <a href="about/changelog.md">What's new</a> ·
   <a href="about/roadmap.md">Roadmap</a>
@@ -14,7 +14,7 @@
 **Kagero 陽炎** ("heat haze") is a small, fast desktop editor for pixel art and
 frame-by-frame animation. Draw on a pixel-exact canvas, animate with a timeline and
 onion skin, and export images, animations and sprite sheets for your game. It runs
-offline and needs no account.
+offline and needs no account. [Watch the video](https://github.com/senzukisu/kagero/releases/download/v0.4.5/kagero-promo.mp4) (39 seconds).
 
 ![Kagero editing frame 4 of an 8-frame animation, with onion skin showing the neighbor frames](images/screenshot-onion-skin.png)
 
@@ -75,6 +75,7 @@ canvas to a GIF, in about ten minutes.
 | [Sprite sheet metadata](developers/metadata-format.md) | The JSON written next to sprite sheets: Kagero JSON v1 and JSON Hash. |
 | [Services](developers/services.md) | The updater, the install helper and Discord Rich Presence. |
 | [UI design](developers/ui-design.md) | The Kagero Ember style: palette, pixel style, icons, fonts and layout. |
+| [Plan for 0.5](developers/plan-0.5.md) | The next version, step by step: what changes in the code and when it's done. |
 | [Contributing](developers/contributing.md) | Building, tests, benchmarks, rules and publishing a release. |
 
 ### About

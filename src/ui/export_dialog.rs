@@ -184,10 +184,10 @@ impl ExportDialog {
             );
             ui.label(
                 RichText::new(format!(
-                    "{} × {} px · {} frame(s)",
+                    "{} × {} px · {}",
                     doc.width(),
                     doc.height(),
-                    doc.frame_count()
+                    count(doc.frame_count(), "frame")
                 ))
                 .small()
                 .color(theme::text_secondary()),
@@ -625,18 +625,18 @@ impl ExportDialog {
                 );
             }
         }
-        ui.horizontal(|ui| match o.layout {
-            _ if o.packed => {}
-            SheetLayout::Columns => {
-                ui.label("Columns");
-                ui.add(egui::DragValue::new(&mut o.columns).range(1..=count.max(1) as u32));
-            }
-            SheetLayout::Rows => {
-                ui.label("Rows");
-                ui.add(egui::DragValue::new(&mut o.rows).range(1..=count.max(1) as u32));
-            }
-            _ => {}
-        });
+        let grid = match o.layout {
+            _ if o.packed => None,
+            SheetLayout::Columns => Some(("Columns", &mut o.columns)),
+            SheetLayout::Rows => Some(("Rows", &mut o.rows)),
+            _ => None,
+        };
+        if let Some((label, value)) = grid {
+            ui.horizontal(|ui| {
+                ui.label(label);
+                ui.add(egui::DragValue::new(value).range(1..=count.max(1) as u32));
+            });
+        }
         egui::Grid::new("sheet-spacing")
             .num_columns(4)
             .show(ui, |ui| {
@@ -662,14 +662,14 @@ impl ExportDialog {
                 .on_hover_text(
                     "Repeat edge pixels around each frame to stop texture bleeding in engines.",
                 );
-                ui.add_enabled(
-                    !o.packed,
-                    egui::Checkbox::new(&mut o.trim, "Trim empty borders"),
-                )
-                .on_disabled_hover_text("Packed sheets always trim.")
-                .on_hover_text("Cut transparent borders per frame; offsets go into the metadata.");
                 ui.end_row();
             });
+        ui.add_enabled(
+            !o.packed,
+            egui::Checkbox::new(&mut o.trim, "Trim empty borders"),
+        )
+        .on_disabled_hover_text("Packed sheets always trim.")
+        .on_hover_text("Cut transparent borders per frame; offsets go into the metadata.");
         ui.horizontal(|ui| {
             ui.label("Background");
             let mut solid = o.background.is_some();
@@ -713,9 +713,13 @@ impl ExportDialog {
                 let (sw, sh) = scaled_size(w, h, scale).map_err(|e| e.to_string())?;
                 let what = if s.kind == ExportKind::Animation {
                     let total: u64 = p.frames.iter().map(|f| u64::from(f.duration_ms)).sum();
-                    format!("{} frames · {:.2} s", p.frames.len(), total as f64 / 1000.0)
+                    format!(
+                        "{} · {:.2} s",
+                        count(p.frames.len(), "frame"),
+                        total as f64 / 1000.0
+                    )
                 } else {
-                    format!("{} file(s)", p.frames.len())
+                    count(p.frames.len(), "file")
                 };
                 Ok(format!("{w}×{h} → {sw}×{sh} px · {what}"))
             }
@@ -736,13 +740,13 @@ impl ExportDialog {
                         String::new()
                     };
                     Ok(format!(
-                        "{} frames · packed{extra} · {sw}×{sh} px",
-                        p.frames.len()
+                        "{} · packed{extra} · {sw}×{sh} px",
+                        count(p.frames.len(), "frame")
                     ))
                 } else {
                     Ok(format!(
-                        "{} frames · {}×{} grid · {sw}×{sh} px",
-                        p.frames.len(),
+                        "{} · {}×{} grid · {sw}×{sh} px",
+                        count(p.frames.len(), "frame"),
                         plan.columns,
                         plan.rows
                     ))
@@ -938,12 +942,20 @@ impl ExportDialog {
                 || "Choose a folder…".to_owned(),
                 |d| d.display().to_string(),
             );
-            ui.label(
-                RichText::new(text)
-                    .monospace()
-                    .small()
-                    .color(theme::text_secondary()),
-            );
+            // A long path is cut, so it can't push the button out of the window.
+            ui.scope(|ui| {
+                ui.set_max_width((ui.available_width() - 90.0).max(80.0));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&text)
+                            .monospace()
+                            .small()
+                            .color(theme::text_secondary()),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(&text);
+            });
             if ui
                 .add_enabled(!self.is_running(), egui::Button::new("Browse…"))
                 .clicked()
@@ -987,7 +999,7 @@ impl ExportDialog {
                     .and_then(|f| f.parent())
                     .map(|p| p.to_path_buf());
                 ui.label(
-                    RichText::new(format!("Exported {} file(s).", summary.files.len()))
+                    RichText::new(format!("Exported {}.", count(summary.files.len(), "file")))
                         .color(theme::success()),
                 );
                 for note in &summary.notes {
@@ -1044,12 +1056,7 @@ impl ExportDialog {
 
 fn section(ui: &mut egui::Ui, title: &str) {
     ui.add_space(6.0);
-    ui.label(
-        RichText::new(title.to_uppercase())
-            .small()
-            .strong()
-            .color(theme::text_secondary()),
-    );
+    super::widgets::section(ui, title);
 }
 
 fn hint(ui: &mut egui::Ui, text: &str) {
@@ -1072,6 +1079,12 @@ pub fn open_folder(folder: &std::path::Path) {
     if let Err(e) = std::process::Command::new(program).arg(folder).spawn() {
         tracing::warn!("could not open {}: {e}", folder.display());
     }
+}
+
+/// "1 frame", "8 frames".
+fn count(n: usize, what: &str) -> String {
+    let s = if n == 1 { "" } else { "s" };
+    format!("{n} {what}{s}")
 }
 
 #[cfg(test)]

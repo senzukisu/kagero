@@ -109,6 +109,7 @@ pub struct KageroApp {
     )>,
     status: Option<StatusMessage>,
     rename: RenameState,
+    layer_thumbs: layers::LayerThumbs,
     allow_close: bool,
     window_title: String,
 }
@@ -171,6 +172,7 @@ impl KageroApp {
             plugin_job: None,
             status: None,
             rename: None,
+            layer_thumbs: layers::LayerThumbs::default(),
             allow_close: false,
             window_title: String::new(),
         };
@@ -273,6 +275,7 @@ impl KageroApp {
                 self.rename = None;
                 self.canvas.reset();
                 self.timeline.clear();
+                self.layer_thumbs.clear();
             }
             Pending::Exit => self.exit(ctx),
             Pending::InstallUpdate => {
@@ -1035,22 +1038,19 @@ impl KageroApp {
             toolbar::panel(ctx).show(ctx, |ui| toolbar::show(ui, editor.tool, &keymap, commands));
 
             if self.config.ui.side_panel_visible {
-                egui::SidePanel::right("side-panel")
-                    .frame(
-                        Frame::new()
-                            .fill(theme::panel())
-                            .inner_margin(Margin::same(10)),
-                    )
-                    .resizable(true)
-                    .default_width(250.0)
-                    .width_range(210.0..=420.0)
-                    .show(ctx, |ui| {
-                        palette::show(ui, editor, &self.config, &mut self.palette_rename, commands);
-                        ui.add_space(8.0);
-                        ui.separator();
-                        ui.add_space(4.0);
-                        layers::show(ui, editor, &mut self.rename, commands);
-                    });
+                crate::ui::side_panel().show(ctx, |ui| {
+                    palette::show(ui, editor, &self.config, &mut self.palette_rename, commands);
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.add_space(4.0);
+                    layers::show(
+                        ui,
+                        editor,
+                        &mut self.rename,
+                        &mut self.layer_thumbs,
+                        commands,
+                    );
+                });
             }
         }
 
@@ -1103,22 +1103,24 @@ impl eframe::App for KageroApp {
         }
         self.panels(ctx, &mut commands);
 
-        let view = SettingsView {
-            update_status: self.updater.status(),
-            discord_state: self.discord.state(),
-            discord_configured: self.discord.is_configured(),
-            can_install: cfg!(windows)
-                && release::is_official_build()
-                && !release::UPDATE_PUBLIC_KEY.is_empty(),
-            has_backup: self.has_backup,
-            themes: self.themes.all(),
-            current_theme: self.config.theme.clone(),
-            theme_preview: self.theme_preview.clone(),
-            theme_problems: self.themes.problems.clone(),
-            plugins: self.plugins.plugins.clone(),
-        };
-        for action in self.settings.show(ctx, &mut self.config, &view) {
-            self.execute_settings_action(ctx, action);
+        if self.settings.open {
+            let view = SettingsView {
+                update_status: self.updater.status(),
+                discord_state: self.discord.state(),
+                discord_configured: self.discord.is_configured(),
+                can_install: cfg!(windows)
+                    && release::is_official_build()
+                    && !release::UPDATE_PUBLIC_KEY.is_empty(),
+                has_backup: self.has_backup,
+                themes: self.themes.all(),
+                current_theme: self.config.theme.clone(),
+                theme_preview: self.theme_preview.clone(),
+                theme_problems: self.themes.problems.clone(),
+                plugins: self.plugins.plugins.clone(),
+            };
+            for action in self.settings.show(ctx, &mut self.config, &view) {
+                self.execute_settings_action(ctx, action);
+            }
         }
         if !self.settings.open && self.theme_preview.is_some() {
             // Settings closed without keeping the previewed theme.

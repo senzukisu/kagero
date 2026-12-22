@@ -1131,12 +1131,12 @@ pub fn icon_button(
         } else {
             Tint::Disabled
         };
-        // 2× icons from 36 px buttons up, 1× below; pressed icons sink by a pixel.
-        let scale = ((size - 4.0) / ICON_SIZE).floor().max(1.0);
+        // The icon takes the largest whole scale in device pixels that leaves a 3 px
+        // margin, so it grows with the display scale; pressed icons sink by a pixel.
         let shift = if pressed && !selected { 1.0 } else { 0.0 };
         let inner = Rect::from_center_size(
             rect.center() + Vec2::splat(shift),
-            Vec2::splat(ICON_SIZE * scale),
+            Vec2::splat((size - 6.0).max(ICON_SIZE)),
         );
         paint_icon(painter, inner, icon, tint);
     }
