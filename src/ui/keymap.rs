@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 
 use egui::{Key, Modifiers};
 
-use super::settings::SettingsTab;
 use super::Command;
 use crate::editor::{ToolKind, Transform};
 use crate::export::ExportKind;
@@ -234,6 +233,7 @@ actions! {
     Eraser => "tool.eraser", "Eraser", Tools, key(Key::E);
     Fill => "tool.fill", "Fill", Tools, key(Key::G);
     Eyedropper => "tool.eyedropper", "Eyedropper", Tools, key(Key::I);
+    Text => "tool.text", "Text", Tools, key(Key::T);
     Line => "tool.line", "Line", Tools, key(Key::L);
     Rectangle => "tool.rectangle", "Rectangle", Tools, key(Key::U);
     FilledRectangle => "tool.filled_rectangle", "Filled rectangle", Tools, shift(Key::U);
@@ -251,6 +251,8 @@ actions! {
     Fit => "view.fit", "Fit to window", View, key(Key::Num0);
     Center => "view.center", "Center canvas", View, key(Key::Home);
     Grid => "view.grid", "Pixel grid", View, ctrl(Key::G);
+    CustomGrid => "view.custom_grid", "Custom grid", View, ctrl_shift(Key::G);
+    FindCommand => "view.find_command", "Find a command", Files, ctrl(Key::K);
     Timeline => "view.timeline", "Timeline", View, key(Key::F7);
     SidePanel => "view.side_panel", "Colors & layers panel", View, key(Key::F8);
 
@@ -275,7 +277,7 @@ actions! {
 }
 
 /// Shortcuts that can't be changed, for the list in Settings → Shortcuts.
-pub const FIXED: [(&str, &str); 6] = [
+pub const FIXED: [(&str, &str); 7] = [
     ("Ctrl+C · Ctrl+X · Ctrl+V", "Copy · cut · paste"),
     ("Esc", "Cancel a stroke, stop the preview, deselect"),
     ("Space (hold)", "Pan with any tool"),
@@ -283,6 +285,7 @@ pub const FIXED: [(&str, &str); 6] = [
         "Arrows · Shift+arrows",
         "Nudge the selection 1 · 10 px, or change frames",
     ),
+    ("Ctrl+Enter", "Place the text (Text tool)"),
     ("Ctrl+Shift+Z", "Redo (also)"),
     ("=", "Zoom in (also)"),
 ];
@@ -297,6 +300,8 @@ pub struct KeyContext {
     pub cropping: bool,
     /// A polygon is being drawn: Enter closes it.
     pub polygon: bool,
+    /// Text is being placed: Enter finishes it.
+    pub text: bool,
 }
 
 impl Action {
@@ -320,7 +325,7 @@ impl Action {
             A::ExportFrame => Command::ExportPng,
             A::Export => Command::OpenExport(ExportKind::Image),
             A::Close => Command::CloseDocument,
-            A::Settings => Command::OpenSettings(SettingsTab::General),
+            A::Settings => Command::OpenSettingsAgain,
             A::Undo => Command::Undo,
             A::Redo => Command::Redo,
             A::SelectAll => Command::SelectAll,
@@ -338,6 +343,7 @@ impl Action {
             A::Eraser => Command::SetTool(ToolKind::Eraser),
             A::Fill => Command::SetTool(ToolKind::Fill),
             A::Eyedropper => Command::SetTool(ToolKind::Eyedropper),
+            A::Text => Command::SetTool(ToolKind::Text),
             A::Line => Command::SetTool(ToolKind::Line),
             A::Rectangle => Command::SetTool(ToolKind::Rectangle),
             A::FilledRectangle => Command::SetTool(ToolKind::FilledRectangle),
@@ -357,6 +363,8 @@ impl Action {
             A::Fit => Command::FitCanvas,
             A::Center => Command::CenterCanvas,
             A::Grid => Command::ToggleGrid,
+            A::CustomGrid => Command::ToggleCustomGrid,
+            A::FindCommand => Command::FindCommand,
             A::Timeline => Command::ToggleTimeline,
             A::SidePanel => Command::ToggleSidePanel,
             A::Play => Command::TogglePlayback,
@@ -383,6 +391,7 @@ impl Action {
             ToolKind::Eraser => Action::Eraser,
             ToolKind::Fill => Action::Fill,
             ToolKind::Eyedropper => Action::Eyedropper,
+            ToolKind::Text => Action::Text,
             ToolKind::Line => Action::Line,
             ToolKind::Rectangle => Action::Rectangle,
             ToolKind::FilledRectangle => Action::FilledRectangle,

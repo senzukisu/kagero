@@ -16,7 +16,7 @@ pub fn show(ui: &mut egui::Ui, recent: &[PathBuf], commands: &mut Vec<Command>) 
     let avail = ui.available_size();
     let card_width = 760.0_f32.min(avail.x - 32.0).max(320.0);
     // Card (content + margins) plus the footer line below it.
-    let total_height = CONTENT_HEIGHT + 56.0 + 40.0;
+    let total_height = CONTENT_HEIGHT + 56.0 + 60.0;
     ui.add_space(((avail.y - total_height) / 2.0).max(12.0));
     ui.vertical_centered(|ui| {
         ui.set_max_width(card_width);
@@ -64,6 +64,9 @@ pub fn show(ui: &mut egui::Ui, recent: &[PathBuf], commands: &mut Vec<Command>) 
             .small()
             .color(theme::text_secondary()),
         );
+        let site = crate::release::SITE_URL;
+        let shown = site.trim_start_matches("https://").trim_end_matches('/');
+        ui.hyperlink_to(RichText::new(shown).small(), site);
     });
 }
 

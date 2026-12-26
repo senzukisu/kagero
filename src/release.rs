@@ -8,6 +8,20 @@ pub const GITHUB_OWNER: &str = "senzukisu";
 /// GitHub repository with the official releases.
 pub const GITHUB_REPO: &str = "kagero";
 
+/// Kagero's website.
+pub const SITE_URL: &str = "https://senzukisu.github.io/kagero/";
+
+/// The page with ready-made palettes. The website turns this address into the page, so
+/// the page itself can move without breaking older versions of Kagero.
+pub fn palettes_url() -> String {
+    format!("{SITE_URL}#palettes")
+}
+
+/// The repository on GitHub.
+pub fn repository_url() -> String {
+    format!("https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}")
+}
+
 /// Human-facing releases page.
 pub fn releases_url() -> String {
     format!("https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases")

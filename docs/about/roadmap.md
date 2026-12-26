@@ -6,15 +6,14 @@ important, than expected. The [changelog](changelog.md) lists what each released
 actually contains.
 
 > [!NOTE]
-> **Current version: 0.4.5 Beta.** Next up: **0.5, Precise drawing.**
+> **Current version: 0.5.0 Beta.** Next up: **0.6, Animation.**
 
 ## At a glance
 
 | Version | Theme | In one line |
 |---------|-------|-------------|
-| **0.4.5** | A fresh look | **Out now.** Clearer panels, layer thumbnails, faster animated exports. |
-| **0.5** | Precise drawing | Every tool respects the selection; brushes are kept; clearer Settings. |
-| **0.6** | Animation | Linked cels, ping-pong playback, GIF and sprite sheet import. |
+| **0.5** | Precise drawing | **Out now.** Text, saved brushes, pen and touch, a selection every tool respects. |
+| **0.6** | Animation | Linked cels, ping-pong playback, GIF, sprite sheet and Aseprite import. |
 | **0.7** | Layers and color | Groups, blend modes, reference layer, color ramps. |
 | **0.8** | Plugins, version 2 | Plugins with options, tools and file formats. |
 | **0.9** | Ready for everyone | Languages, accessibility, bigger projects. |
@@ -25,31 +24,6 @@ work or crash Kagero never wait for the next theme.
 
 ## The plan to 1.0
 
-### 0.5: Precise drawing
-
-**Goal:** drawing does exactly what you expect, especially inside a selection.
-
-- **All tools respect the selection.** Pencil, eraser, shapes and symmetry draw only
-  inside it, as Fill already does.
-- **Move any selection.** Drag the pixels of a Lasso or Magic Wand selection, not only
-  a rectangle.
-- **Brushes are kept.** Custom brushes are saved between sessions, in a small brush
-  library.
-- **Pixel-perfect pencil** leaves the Experimental page and becomes a normal pencil
-  option.
-- **Custom grid:** a second grid with your own cell size, such as 8×8 or 16×16 tiles,
-  in addition to the pixel grid.
-- **Better Settings:**
-  - one search for all pages, not only for shortcuts;
-  - drawing and canvas options on a page of their own;
-  - themes next to the other appearance options, no longer under "Labs";
-  - **Reset** for each page, without touching the rest;
-  - every hint shows your own shortcut, also after you change it.
-
-**Done when** the first three rows of [Known limitations](#known-limitations) are gone,
-and any setting can be found by typing its name.
-The technical steps are in the [plan for 0.5](../developers/plan-0.5.md).
-
 ### 0.6: Animation
 
 **Goal:** animating takes fewer clicks, and existing animations can come in.
@@ -59,9 +33,13 @@ The technical steps are in the [plan for 0.5](../developers/plan-0.5.md).
 - **Linked cels:** one image used in several frames. Change it once, and every frame
   that uses it changes.
 - **Import animations:** open an animated GIF, or cut a sprite sheet into frames.
+- **Open `.aseprite` files** with their layers, frames, timing and tags, from the publicly
+  documented format. Reading only.
+- **More onion skin:** up to three frames in each direction.
 - **Animated PNG** export, next to GIF and WebP.
 
 **Done when** a sprite sheet exported by Kagero can be opened again as frames.
+The technical steps are in the [plan for 0.6](../developers/plan-0.6.md).
 
 ### 0.7: Layers and color
 
@@ -69,8 +47,10 @@ The technical steps are in the [plan for 0.5](../developers/plan-0.5.md).
 
 - **Layer groups:** fold, hide and lock several layers together.
 - **Blend modes** for layers: multiply, screen, overlay, add, and a few more.
-- **Reference layer:** a picture to trace over that never appears in exports.
-- **Color ramps:** shade along a palette ramp with one tool, darker or lighter.
+- **Reference layer:** a picture to trace over that never appears in exports. The
+  experimental reference window is the first step.
+- **Color ramps:** shade along a palette ramp with one tool, darker or lighter, and build
+  a ramp from two colors.
 - **Palette lock:** optionally, draw only with colors from the current palette.
 
 **Done when** the canvas, the preview and every export show groups and blend modes
@@ -118,7 +98,7 @@ drawing itself.
 | Kind | Example | What it brings |
 |------|---------|----------------|
 | **Feature version** | 0.5, 0.6 … | One theme, a handful of features around it. |
-| **Fix version** | 0.4.1, 0.4.5 | Bug fixes, speed, polish of what's there. No new file format. |
+| **Fix version** | 0.4.1, 0.5.1 | Bug fixes, speed, polish of what's there. No new file format. |
 | **1.0** | — | The first stable version: everything on this page up to 1.0 is done. |
 
 Every version, big or small, keeps these promises:
@@ -139,9 +119,14 @@ Ideas that come after 1.0, or earlier if there is time. They are not scheduled y
 
 - **Tilemap mode:** draw with tiles, see the map update, and export the tileset.
 - **macOS** build.
-- **Text tool** with pixel fonts.
-- **Navigator:** a small view of the whole image while you work zoomed in.
 - **Gradient and pattern fills** with dithering.
+- **Time-lapse:** turn the steps of a drawing into a GIF of how it was made.
+- **Font maker:** draw the letters of your own pixel font and use it with the Text tool.
+- **Sprite variants:** one drawing, several palettes, exported together (a red, a blue and
+  a green slime).
+- **More from the website:** brushes, themes and plugins with one click, as palettes today.
+- **Live link to a game engine:** export again on every save, so the game reloads the
+  sprite.
 
 ## Not planned
 
@@ -150,7 +135,7 @@ Kagero stays a focused pixel-art and animation editor. These are out of scope:
 - Painting with soft brushes, photo editing or vector drawing.
 - Accounts, cloud storage or online features beyond update checks and the optional
   Discord status.
-- Copying another editor's code, assets or file formats one-to-one.
+- Copying another editor's code or assets, or writing its file format.
 
 ## Known limitations
 
@@ -158,9 +143,8 @@ What doesn't work yet, and when it's planned:
 
 | Limitation | Planned |
 |------------|---------|
-| Pencil and shape tools don't stay inside the selection (Fill does) | 0.5 |
-| Lasso and Magic Wand selections can't be dragged; use Rectangle Select or the arrow keys | 0.5 |
-| Custom brushes are lost when Kagero closes | 0.5 |
+| Placed text is ordinary pixels and can't be edited again as text | Not scheduled |
+| Pen pressure changes the size only, not the opacity; tilt isn't used | Not scheduled |
 | The plugin API covers only the active layer, the selection and the colors | 0.8 |
 | Canvas up to 2048×2048, 64 layers, 1000 frames | 0.9 |
 | English interface only | 0.9 |
@@ -176,6 +160,7 @@ name. Ideas that fit a version's theme are the most likely to land there.
 
 | Version | Highlights |
 |---------|------------|
+| **0.5.0** | Text tool, saved brushes, tools that respect the selection, pen pressure and touch, palettes from the website, custom grid, command search, new Settings and Export windows, security fixes |
 | **0.4.5** | New look: layer thumbnails, start screen, About window, sharper tool icons; faster animated exports; Kagi Studio; docs on GitHub; promo video |
 | **0.4.3** | Fix for the stripe beside the tool strip; Pixel Cleanup and Color Tools plugins |
 | **0.4.2** | Tool strip on an exact grid, a fix for exports that crash, clearer logs, long-session and compatibility tests, app code split by job |

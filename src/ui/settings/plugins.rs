@@ -2,9 +2,10 @@
 
 use egui::RichText;
 
-use super::{hint, section, toggle, SettingsAction, SettingsView};
+use super::{hint, section, SettingsAction, SettingsView};
 use crate::config::Config;
 use crate::theme;
+use crate::ui::widgets;
 
 pub fn show(
     ui: &mut egui::Ui,
@@ -66,7 +67,15 @@ pub fn show(
                     }
                     None => {
                         let mut on = config.plugins.enabled.contains(&id);
-                        if toggle(ui, &mut on, "Turned on (shown in the Plugins menu)") {
+                        let label = "Turned on (shown in the Plugins menu)";
+                        let switched = ui
+                            .horizontal(|ui| {
+                                let changed = widgets::switch(ui, &mut on, label).changed();
+                                ui.label(label);
+                                changed
+                            })
+                            .inner;
+                        if switched {
                             config.plugins.enabled.retain(|e| *e != id);
                             if on {
                                 config.plugins.enabled.push(id.clone());

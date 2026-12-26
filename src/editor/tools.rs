@@ -22,16 +22,19 @@ pub enum ToolKind {
     Lasso,
     /// Selects pixels of a similar color with one click.
     MagicWand,
+    /// Pixel text: click to place it, type, then drag it where it belongs.
+    Text,
     /// Crop frame: drag a rectangle, adjust it, Enter cuts the canvas to it.
     Crop,
 }
 
 impl ToolKind {
-    pub const ALL: [ToolKind; 14] = [
+    pub const ALL: [ToolKind; 15] = [
         ToolKind::Pencil,
         ToolKind::Eraser,
         ToolKind::Fill,
         ToolKind::Eyedropper,
+        ToolKind::Text,
         ToolKind::Line,
         ToolKind::Rectangle,
         ToolKind::FilledRectangle,
@@ -60,26 +63,7 @@ impl ToolKind {
             ToolKind::Lasso => "Lasso",
             ToolKind::MagicWand => "Magic Wand",
             ToolKind::Crop => "Crop",
-        }
-    }
-
-    /// Keyboard shortcut shown in tooltips.
-    pub fn shortcut(self) -> &'static str {
-        match self {
-            ToolKind::Pencil => "B",
-            ToolKind::Eraser => "E",
-            ToolKind::Fill => "G",
-            ToolKind::Eyedropper => "I",
-            ToolKind::Line => "L",
-            ToolKind::Rectangle => "U",
-            ToolKind::FilledRectangle => "Shift+U",
-            ToolKind::Ellipse => "K",
-            ToolKind::Polygon => "P",
-            ToolKind::Pan => "H / Space",
-            ToolKind::Select => "M",
-            ToolKind::Lasso => "Q",
-            ToolKind::MagicWand => "W",
-            ToolKind::Crop => "C",
+            ToolKind::Text => "Text",
         }
     }
 
@@ -96,7 +80,7 @@ impl ToolKind {
         )
     }
 
-    /// Whether the tool modifies pixels of the active layer.
+    /// Whether the tool paints with the pointer on the active layer.
     pub fn edits_pixels(self) -> bool {
         !matches!(
             self,
@@ -106,6 +90,7 @@ impl ToolKind {
                 | ToolKind::Lasso
                 | ToolKind::MagicWand
                 | ToolKind::Crop
+                | ToolKind::Text
         )
     }
 
@@ -144,8 +129,10 @@ pub const BRUSH_SIZE_RANGE: std::ops::RangeInclusive<u32> = 1..=32;
 pub struct ToolSettings {
     pub brush_size: u32,
     pub sample_source: SampleSource,
-    /// Experimental: 1-px Pencil/Eraser strokes skip the doubled pixel in corners.
+    /// 1-px Pencil/Eraser strokes skip the doubled pixel in corners.
     pub pixel_perfect: bool,
+    /// Pencil and Eraser: a pen's pressure makes the brush smaller or larger.
+    pub pen_pressure: bool,
     /// How new selections combine with the current one (Shift/Alt override it).
     pub select_mode: crate::core::selection::SelectMode,
     /// Magic wand: largest per-channel difference that still counts as similar.
@@ -178,6 +165,7 @@ impl Default for ToolSettings {
             brush_size: 1,
             sample_source: SampleSource::Merged,
             pixel_perfect: false,
+            pen_pressure: true,
             select_mode: crate::core::selection::SelectMode::Replace,
             wand_tolerance: 0,
             wand_contiguous: true,

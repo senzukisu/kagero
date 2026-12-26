@@ -1,23 +1,18 @@
-use super::{hint, section, status_line, toggle, SettingsAction, SettingsView};
+//! Settings → Discord: what the Discord profile shows.
+
+use super::rows::Rows;
+use super::{section, status_line, SettingsAction, SettingsView};
 use crate::config::Config;
 use crate::integrations::discord_rpc::ConnectionState;
 use crate::theme;
 
+/// The state of the connection, with its buttons.
 pub fn show(
     ui: &mut egui::Ui,
-    config: &mut Config,
+    enabled: bool,
     view: &SettingsView,
     actions: &mut Vec<SettingsAction>,
 ) {
-    section(ui, "Discord Rich Presence");
-    hint(
-        ui,
-        "Shows in your Discord profile that you are working in Kagero. Uses the Discord \
-         desktop app on this computer; no account details are needed.",
-    );
-    let d = &mut config.discord;
-    let mut changed = toggle(ui, &mut d.enabled, "Enable Discord Rich Presence");
-
     section(ui, "Connection");
     // The connection runs in the background: keep its status fresh while visible.
     ui.ctx()
@@ -42,7 +37,7 @@ pub fn show(
         }
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(d.enabled, egui::Button::new("Connect / Retry"))
+                .add_enabled(enabled, egui::Button::new("Connect / Retry"))
                 .clicked()
             {
                 actions.push(SettingsAction::DiscordRetry);
@@ -58,34 +53,38 @@ pub fn show(
             }
         });
     }
+}
 
-    section(ui, "What to share");
-    changed |= toggle(
-        ui,
+pub fn options(rows: &mut Rows<'_>, config: &mut Config) {
+    let d = &mut config.discord;
+    rows.section("Discord");
+    rows.toggle(
+        &mut d.enabled,
+        "Show Kagero in my Discord profile",
+        "Uses the Discord app on this computer; no account details are needed.",
+    );
+    rows.section("What to share");
+    rows.toggle(
         &mut d.show_mode,
-        "Show what I'm doing (drawing, animating…)",
+        "What I'm doing",
+        "Drawing, animating, exporting…",
     );
-    changed |= toggle(ui, &mut d.show_project_name, "Show the project name");
-    hint(
-        ui,
-        "Off by default. Only the file name is shared — never the folder, your user name or \
-         anything from the image.",
+    rows.toggle(
+        &mut d.show_project_name,
+        "The project name",
+        "Only the file name, never the folder, your user name or anything from the image.",
     );
-    changed |= toggle(ui, &mut d.show_timer, "Show elapsed time");
-    changed |= toggle(ui, &mut d.show_button, "Show a “Get Kagero” button");
-
-    section(ui, "Behavior");
-    changed |= toggle(
-        ui,
+    rows.toggle(&mut d.show_timer, "Elapsed time", "");
+    rows.toggle(&mut d.show_button, "A “Get Kagero” button", "");
+    rows.section("Behavior");
+    rows.toggle(
         &mut d.auto_reconnect,
-        "Reconnect automatically when Discord starts",
+        "Reconnect automatically",
+        "When Discord starts after Kagero.",
     );
-    changed |= toggle(
-        ui,
+    rows.toggle(
         &mut d.clear_on_disable,
         "Clear my status when turned off",
+        "",
     );
-    if changed {
-        actions.push(SettingsAction::Save);
-    }
 }

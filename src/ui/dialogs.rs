@@ -10,7 +10,7 @@ use crate::theme;
 const MARGIN: egui::Margin = egui::Margin::same(18);
 
 /// A modal dialog in Kagero's window style.
-fn modal(id: impl std::hash::Hash, margin: egui::Margin) -> Modal {
+pub(super) fn modal(id: impl std::hash::Hash, margin: egui::Margin) -> Modal {
     Modal::new(Id::new(id)).frame(
         egui::Frame::new()
             .fill(theme::panel())
@@ -1052,13 +1052,10 @@ pub fn about(ctx: &egui::Context) -> AboutChoice {
                         fact(ui, "Made with", "Rust, egui and the Kagero Pixel font");
                     });
                 ui.add_space(10.0);
-                let repo = format!(
-                    "https://github.com/{}/{}",
-                    crate::release::GITHUB_OWNER,
-                    crate::release::GITHUB_REPO
-                );
+                let repo = crate::release::repository_url();
                 ui.horizontal(|ui| {
                     for (name, url) in [
+                        ("Website", crate::release::SITE_URL.to_owned()),
                         ("Documentation", format!("{repo}/blob/main/docs/README.md")),
                         ("What's new", format!("{repo}/blob/main/CHANGELOG.md")),
                         ("GitHub", repo.clone()),
@@ -1084,7 +1081,7 @@ pub fn about(ctx: &egui::Context) -> AboutChoice {
                             ("L U", "Line, rectangle", "Ctrl+C Ctrl+V", "Copy, paste"),
                             ("Space", "Pan (hold)", "Ctrl+Z Ctrl+Y", "Undo, redo"),
                             ("0 1", "Fit, 100%", "Ctrl+Shift+E", "Export"),
-                            ("X", "Swap colors", "Enter", "Play / stop"),
+                            ("T", "Text", "Enter", "Play / stop"),
                             ("O", "Onion skin", "Alt+N Alt+D", "New, duplicate frame"),
                         ];
                         for (k1, v1, k2, v2) in rows {

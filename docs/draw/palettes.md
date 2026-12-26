@@ -36,10 +36,38 @@ The **...** menu next to the picker has:
 * **Add Primary Color** and **Convert Image to Palette…**;
 * **New / Duplicate / Rename / Delete Palette**;
 * **Import / Export Palette…**;
+* **Get Palettes from the Website…**;
 * **Restore Built-in Palettes** (your own palettes are kept).
 
 Palettes are saved with your settings, not in projects: up to 64 palettes of up to 256
 colors.
+
+## Palettes from the website
+
+> [!NOTE]
+> The palette page opens a little after Kagero 0.5.0. Kagero is ready for its links.
+
+The [Kagero website](https://senzukisu.github.io/kagero/#palettes) has ready-made palettes. Open it from the
+**...** menu or **Help → Get Palettes…**, and click a palette: your browser asks whether it
+may open Kagero, and the palette is added and selected. Clicking the same palette again
+doesn't add it twice.
+
+* The installer connects these links to Kagero. With a portable copy, turn on
+  **Settings → General → Install palettes from the website** once.
+* A link holds a name and up to 256 colors. Kagero reads nothing else from it: no files, no
+  addresses, no commands.
+
+<details>
+
+<summary>Link format, for your own page</summary>
+
+`kagero://palette?name=My%20Palette&colors=ff9d42-f06b35-1a1c2c`
+
+* `name`: percent-encoded UTF-8.
+* `colors`: HEX without `#`, joined with `-`. Eight digits (`RRGGBBAA`) add transparency.
+* The whole link may have up to 4096 characters.
+
+</details>
 
 ## Convert to Palette
 

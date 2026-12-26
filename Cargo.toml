@@ -1,9 +1,10 @@
 [package]
 name = "kagero"
-version = "0.4.5"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.85"
 authors = ["Kagi Studio"]
+homepage = "https://senzukisu.github.io/kagero/"
 description = "Kagero — an independent pixel-art editor by Kagi Studio"
 license = "MIT"
 readme = "README.md"
@@ -39,11 +40,9 @@ sha2 = "0.10"
 minisign-verify = "0.3"
 # Discord Rich Presence over the local desktop-client IPC pipe.
 discord-rich-presence = "1"
-mlua = { version = "0.10", features = ["lua54", "vendored"] }
-
-[dev-dependencies]
-# The font test reads Kagero Pixel with the same parser egui uses.
+# Glyph outlines for the Text tool (the same parser egui uses for the interface).
 ab_glyph = "0.2"
+mlua = { version = "0.10", features = ["lua54", "vendored"] }
 
 [profile.dev.package."*"]
 # Keep the canvas responsive in debug builds.

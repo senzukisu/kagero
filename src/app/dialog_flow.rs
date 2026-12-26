@@ -130,6 +130,15 @@ impl KageroApp {
                     self.dialog = Some(Dialog::Licenses(tab));
                 }
             }
+            Dialog::Brushes => {
+                let mut commands = Vec::new();
+                if crate::ui::brushes::manage(ctx, &self.config.brushes, &mut commands) {
+                    self.dialog = Some(Dialog::Brushes);
+                }
+                for command in commands {
+                    self.execute(ctx, command);
+                }
+            }
             Dialog::ConfirmDeleteFrame(index) => {
                 let message = format!(
                     "Frame {} has drawings on it. You can bring it back with Undo.",

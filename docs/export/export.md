@@ -5,7 +5,7 @@ Everything leaves Kagero through one **Export** dialog —
 (<kbd>Ctrl</kbd>+<kbd>E</kbd> still saves the current frame as a PNG in one step, at the
 size the Image tab's **Auto size** or scale gives.)
 
-| Tab | Produces | Details |
+| Choose | Produces | Details |
 |-----|----------|---------|
 | **Image** | One file per frame: PNG, JPEG or WebP | this page |
 | **Animation** | An animated GIF or animated WebP | [Animations: GIF and WebP](animated-export.md) |
@@ -13,9 +13,9 @@ size the Image tab's **Auto size** or scale gives.)
 
 <img src="../images/export-image.png" alt="The Export dialog on the Image tab: PNG, all 8 frames, automatic size, file names, a preview and the folder">
 
-*The Image tab. Every tab has a live preview and shows the output size.*
+*Exporting images. The preview and the size of the result are always visible.*
 
-The dialog remembers its settings per tab and per format. Exporting never changes your
+The dialog remembers its settings for each kind and format. Exporting never changes your
 project: Kagero copies the frames first and encodes in the background, so you can keep
 drawing — or press **Cancel Export**.
 
@@ -30,7 +30,7 @@ drawing — or press **Cancel Export**.
   * **Auto size** (on by default for images and animations) picks the smallest whole
     number that makes the result at least **512 px** on its longest side. A 10×10
     sprite becomes ×52 = 520×520, so small sprites are easy to see and share.
-  * Turn Auto size off to choose 100 / 200 / 300 / 400 / 800 % or any whole number up
+  * Turn Auto size off to choose 1×, 2×, 3×, 4×, 8× or any whole number up
     to ×64. Sprite sheets always use their own scale (100 % by default, as game engines
     expect).
   * Pixels are always enlarged as sharp squares (nearest neighbor). Outputs larger than
@@ -64,7 +64,7 @@ Lossless with transparency. Lossy WebP isn't available. For animated WebP, use t
 
 ## File names
 
-* **Base name** defaults to the project name; characters Windows doesn't allow are
+* **Name** defaults to the project name; characters Windows doesn't allow are
   replaced.
 * Several frames are numbered: `sprite_0001.png`, `sprite_0002.png`, … (**Digits**
   1–8). A single frame is saved without a number unless you ask for one.

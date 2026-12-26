@@ -2,7 +2,7 @@
 //! default is a dark workshop lit by warm amber; see [`crate::themes`]).
 //!
 //! Text uses egui's fonts by default ("Classic", as in Kagero 0.3.0). The optional
-//! Kagero Pixel font (`assets/fonts`, Settings → General) is sized in whole multiples
+//! Kagero Pixel font (`assets/fonts`, Settings → Experimental) is sized in whole multiples
 //! of one font pixel in *device* pixels, so it stays as sharp as the canvas at every
 //! display scale. Corners are square and shadows are hard offsets instead of blurs.
 

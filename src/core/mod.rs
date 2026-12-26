@@ -14,6 +14,7 @@ pub mod raster;
 pub mod region;
 pub mod selection;
 pub mod tags;
+pub mod text;
 
 pub use animation::{Frame, FrameId};
 pub use buffer::PixelBuffer;

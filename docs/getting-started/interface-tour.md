@@ -4,7 +4,7 @@
 
 | # | Area | What it does |
 |---|------|--------------|
-| 1 | **Title bar & menus** | The flame, the File · Edit · Image · Tools · View · Layer · Frame · Plugins · Help menus, the document title and the window buttons. Every menu command lists its shortcut. |
+| 1 | **Title bar & menus** | The flame, the File · Edit · Image · Tools · View · Layer · Frame · Plugins · Help menus, the document title and the window buttons. Every menu command lists its shortcut. Can't find something? <kbd>Ctrl</kbd>+<kbd>K</kbd> searches all commands. |
 | 2 | **Tool options** | Settings of the active tool (brush, dither, symmetry, fill or selection options) and the grid toggle. |
 | 3 | **Toolbar** | The tools, in groups. Hover a button for its name and shortcut. When the window is short, the tools use two columns. See [Tools & canvas](../draw/drawing-tools.md). |
 | 4 | **Canvas** | Your image. Wheel or pinch to zoom; <kbd>Space</kbd>+drag, middle-drag or a two-finger swipe to move the view; <kbd>Home</kbd> to center. |

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::onion_skin::OnionSkin;
 use crate::core::palette::{self, Palette};
 use crate::core::Rgba;
+use crate::editor::CustomBrush;
 use crate::export::ExportSettings;
 use crate::file_io::{write_atomic, FileError};
 
@@ -45,16 +46,175 @@ pub struct Config {
     /// Shortcut changes: action id → key text (`""` = no key). See `ui::keymap`.
     pub shortcuts: std::collections::BTreeMap<String, String>,
     pub experimental: ExperimentalSettings,
+    pub drawing: DrawingSettings,
+    pub grid: CustomGrid,
+    pub input: InputSettings,
+    /// Brush tips the user saved. Unusable entries are dropped one by one.
+    #[serde(deserialize_with = "lenient_brushes")]
+    pub brushes: Vec<SavedBrush>,
 }
 
-/// Features that are switched on only in Settings → Experimental.
+/// Drawing options that are remembered between sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DrawingSettings {
+    /// 1-px Pencil and Eraser strokes skip the doubled pixel in "L" corners.
+    pub pixel_perfect: bool,
+    /// A pen's pressure changes the size of the Pencil and the Eraser.
+    pub pen_pressure: bool,
+}
+
+impl Default for DrawingSettings {
+    fn default() -> Self {
+        Self {
+            pixel_perfect: false,
+            pen_pressure: true,
+        }
+    }
+}
+
+/// A second grid with cells of any size, for tiles and sprite sheets. View only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomGrid {
+    pub enabled: bool,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Default for CustomGrid {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            width: 16,
+            height: 16,
+        }
+    }
+}
+
+/// Allowed cell sizes of the custom grid.
+pub const GRID_CELLS: std::ops::RangeInclusive<u32> = 2..=512;
+
+/// What scrolling over the canvas does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ScrollAction {
+    /// A mouse wheel zooms, two fingers on a touchpad move the view.
+    #[default]
+    Auto,
+    Zoom,
+    Move,
+}
+
+impl ScrollAction {
+    pub const ALL: [ScrollAction; 3] = [ScrollAction::Auto, ScrollAction::Zoom, ScrollAction::Move];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ScrollAction::Auto => "Automatic",
+            ScrollAction::Zoom => "Always zoom",
+            ScrollAction::Move => "Always move the view",
+        }
+    }
+}
+
+/// Touchpads, pens and touchscreens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InputSettings {
+    pub scroll: ScrollAction,
+    /// Tapping the canvas with two fingers undoes, with three redoes.
+    pub tap_to_undo: bool,
+    /// One finger moves the view, only a pen (or the mouse) draws.
+    pub finger_moves_view: bool,
+}
+
+impl Default for InputSettings {
+    fn default() -> Self {
+        Self {
+            scroll: ScrollAction::Auto,
+            tap_to_undo: true,
+            finger_moves_view: false,
+        }
+    }
+}
+
+/// Most brushes kept in the settings.
+pub const MAX_BRUSHES: usize = 64;
+
+/// A named brush tip, stored compactly: one bit per pixel, as hex digits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedBrush {
+    pub name: String,
+    width: u32,
+    height: u32,
+    bits: String,
+}
+
+impl SavedBrush {
+    pub fn new(name: &str, brush: &CustomBrush) -> Self {
+        let mut bits = String::new();
+        for eight in brush.bits().chunks(8) {
+            let byte = eight
+                .iter()
+                .enumerate()
+                .fold(0u8, |b, (i, on)| b | (u8::from(*on) << (7 - i)));
+            bits.push_str(&format!("{byte:02x}"));
+        }
+        Self {
+            name: palette::sanitize_name(name),
+            width: brush.width,
+            height: brush.height,
+            bits,
+        }
+    }
+
+    /// The tip, or `None` if the stored data doesn't describe one.
+    pub fn brush(&self) -> Option<CustomBrush> {
+        let count = (self.width as usize).checked_mul(self.height as usize)?;
+        if !self.bits.is_ascii()
+            || count > (crate::editor::MAX_BRUSH_SIDE as usize).pow(2)
+            || self.bits.len() != count.div_ceil(8) * 2
+        {
+            return None;
+        }
+        let mut bits = Vec::with_capacity(count + 7);
+        for i in (0..self.bits.len()).step_by(2) {
+            let byte = u8::from_str_radix(&self.bits[i..i + 2], 16).ok()?;
+            bits.extend((0..8).map(|b| byte & (0x80 >> b) != 0));
+        }
+        bits.truncate(count);
+        CustomBrush::from_bits(self.width, self.height, &bits)
+    }
+}
+
+/// Reads the brushes that can be used, so a damaged one costs only itself.
+fn lenient_brushes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<SavedBrush>, D::Error> {
+    let entries = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(entries
+        .into_iter()
+        .filter_map(|v| serde_json::from_value::<SavedBrush>(v).ok())
+        .filter(|b| b.brush().is_some())
+        .take(MAX_BRUSHES)
+        .collect())
+}
+
+/// Features still being tested, marked "Experimental" in Settings.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ExperimentalSettings {
     /// Kagero Pixel as the interface font.
     pub pixel_font: bool,
-    /// 1-px Pencil and Eraser strokes skip the doubled pixel in "L" corners.
+    /// Kagero 0.4 kept the pixel-perfect pencil here; moved to `drawing`.
+    #[serde(default, skip_serializing)]
     pub pixel_perfect: bool,
+    /// How strongly Pencil and Eraser strokes are smoothed (0 = off).
+    pub smoothing: u32,
+    /// A window with the image at a fixed size.
+    pub preview_window: bool,
+    /// Its enlargement; 0 = the default.
+    pub preview_scale: u32,
+    /// A window with a reference picture.
+    pub reference_window: bool,
     /// Show the image repeated around itself (for seamless tiles).
     pub tiled_view: bool,
 }
@@ -84,6 +244,10 @@ impl Default for Config {
             export: ExportSettings::default(),
             shortcuts: Default::default(),
             experimental: ExperimentalSettings::default(),
+            drawing: DrawingSettings::default(),
+            grid: CustomGrid::default(),
+            input: InputSettings::default(),
+            brushes: Vec::new(),
         }
     }
 }
@@ -99,6 +263,8 @@ pub struct UiSettings {
     pub reduce_motion: bool,
     /// Open the main window maximized (remembered from the last session).
     pub window_maximized: bool,
+    /// Size of the whole interface, in percent.
+    pub scale_percent: u32,
     /// Kagero 0.3.6–0.3.7 kept the pixel-font switch here; moved to `experimental`.
     #[serde(default, skip_serializing)]
     pub pixel_font: bool,
@@ -112,10 +278,18 @@ impl Default for UiSettings {
             side_panel_visible: true,
             reduce_motion: false,
             window_maximized: true,
+            scale_percent: 100,
             pixel_font: false,
         }
     }
 }
+
+/// Largest enlargement in the preview window.
+pub const MAX_PREVIEW_SCALE: u32 = 8;
+/// Strongest stroke smoothing.
+pub const MAX_SMOOTHING: u32 = 10;
+/// Sizes the interface can have, in percent.
+pub const INTERFACE_SCALES: [u32; 5] = [100, 125, 150, 175, 200];
 
 pub const TIMELINE_MIN_HEIGHT: f32 = 160.0;
 pub const TIMELINE_MAX_HEIGHT: f32 = 360.0;
@@ -287,13 +461,25 @@ impl Config {
         Self::default_dir().map(|d| d.join("config.json"))
     }
 
-    /// Loads the settings; a missing or damaged file yields defaults (and a log entry).
+    /// Loads the settings; a missing or damaged file yields defaults. A damaged file is
+    /// kept as `config.json.bad`, because the next save would overwrite it and with it
+    /// the user's palettes and shortcuts.
     pub fn load(path: &Path) -> Self {
         match Self::try_load(path) {
             Ok(cfg) => cfg,
             Err(FileError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => {
-                tracing::warn!("ignoring settings file {}: {e}", path.display());
+                let kept = path.with_extension("json.bad");
+                match std::fs::copy(path, &kept) {
+                    Ok(_) => tracing::warn!(
+                        "settings file is damaged ({e}); using defaults, the old file is {}",
+                        kept.display()
+                    ),
+                    Err(copy) => tracing::warn!(
+                        "ignoring settings file {}: {e} (and it couldn't be kept: {copy})",
+                        path.display()
+                    ),
+                }
                 Self::default()
             }
         }
@@ -316,6 +502,27 @@ impl Config {
             .clamp(*AUTOSAVE_MINUTES.start(), *AUTOSAVE_MINUTES.end());
         if std::mem::take(&mut self.ui.pixel_font) {
             self.experimental.pixel_font = true;
+        }
+        if std::mem::take(&mut self.experimental.pixel_perfect) {
+            self.drawing.pixel_perfect = true;
+        }
+        let x = &mut self.experimental;
+        x.smoothing = x.smoothing.min(MAX_SMOOTHING);
+        x.preview_scale = x.preview_scale.min(MAX_PREVIEW_SCALE);
+        self.grid.width = self
+            .grid
+            .width
+            .clamp(*GRID_CELLS.start(), *GRID_CELLS.end());
+        self.grid.height = self
+            .grid
+            .height
+            .clamp(*GRID_CELLS.start(), *GRID_CELLS.end());
+        self.ui.scale_percent = INTERFACE_SCALES
+            .into_iter()
+            .min_by_key(|s| s.abs_diff(self.ui.scale_percent))
+            .unwrap_or(100);
+        for b in &mut self.brushes {
+            b.name = palette::sanitize_name(&b.name);
         }
         if self.shortcuts.len() > MAX_SHORTCUT_OVERRIDES {
             self.shortcuts.clear();
@@ -462,6 +669,30 @@ impl Config {
                 self.palettes.push(b);
             }
         }
+    }
+
+    /// Adds a brush to the library, unless the same tip is already there. Returns its
+    /// place, or `None` when the library is full.
+    pub fn add_brush(&mut self, brush: &CustomBrush) -> Option<usize> {
+        if let Some(i) = self.find_brush(brush) {
+            return Some(i);
+        }
+        if self.brushes.len() >= MAX_BRUSHES {
+            return None;
+        }
+        let name = (1..)
+            .map(|n| format!("Brush {n}"))
+            .find(|name| !self.brushes.iter().any(|b| &b.name == name))?;
+        self.brushes.push(SavedBrush::new(&name, brush));
+        Some(self.brushes.len() - 1)
+    }
+
+    /// Where `brush` is in the library.
+    pub fn find_brush(&self, brush: &CustomBrush) -> Option<usize> {
+        let wanted = SavedBrush::new("", brush);
+        self.brushes.iter().position(|b| {
+            (b.width, b.height, &b.bits) == (wanted.width, wanted.height, &wanted.bits)
+        })
     }
 
     pub fn unique_palette_name(&self, base: &str) -> String {

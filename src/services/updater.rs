@@ -102,6 +102,8 @@ impl UreqClient {
                 .timeout_recv_response(Some(Duration::from_secs(20)))
                 .timeout_recv_body(Some(body_timeout))
                 .max_redirects(5)
+                // Redirects included: nothing is ever fetched without TLS.
+                .https_only(true)
                 .build()
                 .into()
         };
@@ -560,7 +562,7 @@ impl UpdateManager {
             })),
             cancel: Arc::new(AtomicBool::new(false)),
             repaint,
-            download_dir: std::env::temp_dir().join("kagero-update"),
+            download_dir: crate::services::update_installer::work_root(),
         }
     }
 

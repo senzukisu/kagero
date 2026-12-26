@@ -49,9 +49,13 @@ buttons drawn as 10×10 pixel glyphs (close turns red on hover). See
 
 ## Settings window
 
-A side menu of pages with 16 px icons, grouped under **App**, **Integrations** and
-**Labs**; the open page has an ember fill and a 3 px amber bar. Each page starts with a 2× icon, its title and a one-line description;
+A search field and a side menu of pages with 16 px icons, grouped under **Kagero** and
+**Extras**; the open page has an ember fill and a 3 px amber bar. Each page starts with a 2× icon, its title and a one-line description;
 section titles use the shared heading.
+
+Options are rows made by `Rows` in `src/ui/settings/rows.rs`: name and hint on the left, the
+control on the right. The search runs every page through the same rows and shows those that
+match, so there is no separate list that could go stale.
 
 <img src="../images/settings-experimental.png" alt="The Settings window on the Experimental page" width="640">
 
@@ -72,11 +76,11 @@ stay crisp at any display scale. The window icon is the 16×16 flame scaled ×4.
 
 * **Classic** (default): egui's bundled fonts — body 14 pt, headings 20 pt, big titles
   34 pt (`theme::font(n)`).
-* **Kagero Pixel** (Settings → General, experimental): Kagero's own bitmap font (MIT) —
-  ASCII, Cyrillic and the interface symbols. Glyphs are drawn as `#`/`.` rows in
-  `assets/fonts/kagero-pixel.txt`, from which a small script builds
-  `KageroPixel.ttf`, enlarging the compact 8×5 drawings by doubling rows and
-  columns that hold no strokes, so lines stay one pixel thin. Sizes are snapped so one
+* **Kagero Pixel** (Settings → Experimental, off by default): Kagero's own bitmap font
+  (MIT) with accented Latin, Cyrillic and the interface symbols. Glyphs are drawn as
+  `#`/`.` rows in `assets/fonts/kagero-pixel-full.txt`, from which a small script builds
+  `KageroPixel.ttf`. The Text tool uses it too, together with Kagero Small
+  (`kagero-pixel.txt`) and Kagero Tiny (`kagero-tiny.txt`). Sizes are snapped so one
   font pixel is a whole number of device pixels.
 * On Windows a system Japanese font (Yu Gothic / MS Gothic / Meiryo) is loaded at
   runtime for "陽炎"; it is never redistributed.
@@ -93,7 +97,8 @@ stay crisp at any display scale. The window icon is the 16×16 flame scaled ×4.
 * **Layers:** 38 px rows with a 30 px thumbnail of the layer in the current frame.
 * **Timeline:** a controls row above 64 px frame cards; the current card has a 2 px
   amber border.
-* **Dialogs:** centered, primary action as an accent button on the left; Escape or a
+* **Dialogs:** centered, primary action as an accent button on the left
+  (Export has it on the right, below the options); Escape or a
   click outside cancels. Dialogs never exceed the screen — long content scrolls.
 * **Status bar:** facts on the left, messages and the save indicator on the right.
 * **Onion tints:** previous frame warm (`#FF7A5C`), next frame cool (`#6FD6C2`).

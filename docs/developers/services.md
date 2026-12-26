@@ -1,6 +1,6 @@
 # Services: updater, installer, autosave & Discord
 
-Both services are optional. Offline, with GitHub unreachable, with Discord closed or in
+The updater and Discord are optional. Offline, with GitHub unreachable, with Discord closed or in
 a development build, Kagero keeps working normally. Their public configuration lives in
 [`src/release.rs`](https://github.com/senzukisu/kagero/blob/main/src/release.rs) — none
 of it is secret.
@@ -117,6 +117,20 @@ it is alive.
 * **Opening a copy.** It opens as an unsaved document. The old copy is kept until the
   new session has written its own.
 * **Trimming.** At most 10 copies and 512 MiB; the oldest crashed copies go first.
+
+## Links from the website
+
+`src/services/links.rs` opens `kagero://palette?name=…&colors=…`. Anyone can write such a
+link, so it's treated as untrusted text: at most 4096 bytes, parsed into a name and up to 256
+colors, and nothing in it can name a file or start a program. Control and invisible
+characters are removed from the name.
+
+* The installer registers the scheme for the current user
+  (`HKCU\Software\Classes\kagero`), and the uninstaller removes it only if it still points to
+  that copy. Portable copies can do it in Settings → General.
+* Windows starts a new `kagero.exe` for each link. The first window holds a lock file; a
+  later process leaves the link in the `inbox` folder of the data directory and ends.
+  Links older than a minute are thrown away.
 
 ## Discord Rich Presence
 

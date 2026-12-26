@@ -22,7 +22,7 @@
 //!
 //! The API is documented in `docs/plugins/README.md`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,6 +41,10 @@ pub const PLUGIN_FORMAT: &str = "kagero-plugin";
 pub const API_VERSION: u32 = 1;
 /// Longest a command may run.
 pub const TIME_LIMIT: Duration = Duration::from_secs(20);
+/// How long a canceled or overdue command gets to stop by itself. Lua can only be
+/// interrupted between its own instructions, so one endless library call (a pathological
+/// `string.find` pattern, a huge `table.move`) can't be stopped, only left behind.
+const STOP_GRACE: Duration = Duration::from_secs(2);
 /// Most memory a command may use.
 pub const MEMORY_LIMIT: usize = 64 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
@@ -403,6 +407,8 @@ pub fn run_limited(
     }
     let lua = sandbox()?;
     let started = Instant::now();
+    // Raised once and never lowered: after this, nothing in the script may go on.
+    let stopped = Arc::new(AtomicBool::new(false));
     let state = Rc::new(RefCell::new(State {
         width: input.width,
         height: input.height,
@@ -414,27 +420,30 @@ pub fn run_limited(
         new_primary: None,
         messages: Vec::new(),
     }));
-    // The hook can't borrow `cancel` (it must be 'static): it reads `stop`, which a
+    // The hook can't borrow `cancel` (it must be 'static): it reads `canceled`, which a
     // watcher thread sets when `cancel` is set while the command runs.
-    let stop = Arc::new(AtomicBool::new(false));
+    let canceled = Arc::new(AtomicBool::new(false));
     {
-        let stop = stop.clone();
+        let (canceled, stopped) = (canceled.clone(), stopped.clone());
         lua.set_hook(
             HookTriggers::new().every_nth_instruction(20_000),
             move |_, _| {
-                if stop.load(Ordering::Relaxed) {
-                    return Err(mlua::Error::runtime("canceled"));
-                }
-                if started.elapsed() > limit {
-                    return Err(mlua::Error::runtime(format!(
+                let reason = if canceled.load(Ordering::Relaxed) {
+                    "canceled".to_owned()
+                } else if started.elapsed() > limit {
+                    format!(
                         "stopped: the command ran longer than {:.1} seconds",
                         limit.as_secs_f64()
-                    )));
-                }
-                Ok(VmState::Continue)
+                    )
+                } else {
+                    return Ok(VmState::Continue);
+                };
+                stopped.store(true, Ordering::Relaxed);
+                Err(mlua::Error::runtime(reason))
             },
         );
     }
+    guard_protected_calls(&lua, &stopped).map_err(|e| short_error(&e))?;
     if cancel.load(Ordering::Relaxed) {
         return Err("canceled".into());
     }
@@ -460,9 +469,39 @@ pub fn run_limited(
             .map_err(|e| short_error(&e))?;
     }
     let chunk = format!("={}/main.lua", manifest.id);
+    // The flag may be set from another thread while the script runs.
+    let cancel_flag: &AtomicBool = cancel;
+    let done = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let done_ref = &done;
+        s.spawn(move || {
+            while !done_ref.load(Ordering::Relaxed) {
+                if cancel_flag.load(Ordering::Relaxed) {
+                    canceled.store(true, Ordering::Relaxed);
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let result = call_command(&lua, source, &chunk, command);
+        done.store(true, Ordering::Relaxed);
+        result
+    })?;
+    lua.remove_hook();
+    // The API's functions (still owned by Lua) share the state: take the results out.
+    let mut s = state.borrow_mut();
+    Ok(PluginOutput {
+        pixels: s.changed.then(|| std::mem::take(&mut s.pixels)),
+        primary: s.new_primary,
+        messages: std::mem::take(&mut s.messages),
+    })
+}
+
+/// Runs the script itself, then the function it returns for `command`.
+fn call_command(lua: &Lua, source: &str, chunk: &str, command: &str) -> Result<(), String> {
     let exports: Value = lua
         .load(source)
-        .set_name(chunk.as_str())
+        .set_name(chunk)
         .set_mode(mlua::ChunkMode::Text)
         .eval()
         .map_err(|e| short_error(&e))?;
@@ -472,34 +511,38 @@ pub fn run_limited(
     let func: mlua::Function = exports
         .get(command)
         .map_err(|_| format!("main.lua doesn't return a function for the command \"{command}\""))?;
-    // The flag may be set from another thread while the script runs.
-    let watcher_stop = stop.clone();
-    let cancel_flag: &AtomicBool = cancel;
-    let done = AtomicBool::new(false);
-    std::thread::scope(|s| {
-        let done_ref = &done;
-        s.spawn(move || {
-            while !done_ref.load(Ordering::Relaxed) {
-                if cancel_flag.load(Ordering::Relaxed) {
-                    watcher_stop.store(true, Ordering::Relaxed);
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        });
-        let result = func.call::<()>(()).map_err(|e| short_error(&e));
-        done.store(true, Ordering::Relaxed);
-        result
-    })?;
-    drop(exports);
-    lua.remove_hook();
-    // The API's functions (still owned by Lua) share the state: take the results out.
-    let mut s = state.borrow_mut();
-    Ok(PluginOutput {
-        pixels: s.changed.then(|| std::mem::take(&mut s.pixels)),
-        primary: s.new_primary,
-        messages: std::mem::take(&mut s.messages),
-    })
+    func.call::<()>(()).map_err(|e| short_error(&e))
+}
+
+/// Makes `pcall` and `xpcall` pass on the error that stops a script. Without this,
+/// `while true do pcall(work) end` would catch it and run forever. Lua also runs an
+/// `xpcall` handler inside the hook that raised the error, where no further hook fires,
+/// so an endless handler could never be stopped: here it runs after the call instead.
+fn guard_protected_calls(lua: &Lua, stopped: &Arc<AtomicBool>) -> mlua::Result<()> {
+    let stopped = stopped.clone();
+    let is_stopped = lua.create_function(move |_, ()| Ok(stopped.load(Ordering::Relaxed)))?;
+    lua.load(
+        r#"
+        local is_stopped, raise, protected = ...
+        local function pass_on(ok, ...)
+            if not ok and is_stopped() then raise((...), 0) end
+            return ok, ...
+        end
+        function pcall(...) return pass_on(protected(...)) end
+        local function handled(handler, ok, ...)
+            if ok then return ok, ... end
+            local _, result = pcall(handler, ...)
+            return false, result
+        end
+        function xpcall(f, handler, ...) return handled(handler, pcall(f, ...)) end
+        "#,
+    )
+    .set_name("=kagero")
+    .call::<()>((
+        is_stopped,
+        lua.globals().get::<Value>("error")?,
+        lua.globals().get::<Value>("pcall")?,
+    ))
 }
 
 fn push_message(state: &Rc<RefCell<State>>, text: String) {
@@ -632,6 +675,7 @@ pub struct PluginJob {
     pub state_id: u64,
     pub started: Instant,
     cancel: Arc<AtomicBool>,
+    canceled_at: Cell<Option<Instant>>,
     rx: Receiver<Result<PluginOutput, String>>,
 }
 
@@ -668,18 +712,35 @@ impl PluginJob {
             state_id,
             started: Instant::now(),
             cancel,
+            canceled_at: Cell::new(None),
             rx,
         })
     }
 
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        if self.canceled_at.get().is_none() {
+            self.canceled_at.set(Some(Instant::now()));
+        }
     }
 
-    /// The result once the command has finished.
+    /// A command that should have stopped by now but hangs inside one library call.
+    fn hangs(&self) -> bool {
+        self.canceled_at
+            .get()
+            .is_some_and(|at| at.elapsed() > STOP_GRACE)
+            || self.started.elapsed() > TIME_LIMIT + STOP_GRACE
+    }
+
+    /// The result once the command has finished, or an error once it hangs: then its
+    /// thread is left behind (it only owns a copy of the pixels) and nothing is applied.
     pub fn poll(&self) -> Option<Result<PluginOutput, String>> {
         match self.rx.try_recv() {
             Ok(r) => Some(r),
+            Err(TryRecvError::Empty) if self.hangs() => Some(Err(
+                "it doesn't respond and was left behind. Turn the plugin off, and restart Kagero to free the processor"
+                    .into(),
+            )),
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => Some(Err("the plugin stopped unexpectedly".into())),
         }

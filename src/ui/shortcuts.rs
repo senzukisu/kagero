@@ -31,6 +31,12 @@ pub fn collect(ctx: &egui::Context, keymap: &Keymap, keys: KeyContext) -> (Vec<C
                         consumed.push(index);
                         continue;
                     }
+                    // Enter anywhere but in the text box places the text.
+                    if keys.text && !typing && *key == Key::Enter && modifiers.is_none() {
+                        commands.push(Command::PlaceText);
+                        consumed.push(index);
+                        continue;
+                    }
                     if keys.polygon && !typing && *key == Key::Enter && modifiers.is_none() {
                         commands.push(Command::FinishPolygon);
                         consumed.push(index);

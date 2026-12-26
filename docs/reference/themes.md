@@ -1,6 +1,6 @@
 # Themes
 
-Themes change Kagero's colors. Open **Settings → Themes**.
+Themes change Kagero's colors. Open **Settings → Appearance**.
 
 ## Built-in themes
 

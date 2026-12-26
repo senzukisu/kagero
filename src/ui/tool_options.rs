@@ -4,10 +4,27 @@ use egui::RichText;
 
 use super::icons::{paint_icon, Icon, Tint};
 use super::Command;
+use crate::config::{DrawingSettings, SavedBrush};
+use crate::core::text::{TextAlign, TextFont, FONT_HEIGHTS, MAX_TEXT_SCALE};
 use crate::editor::{Editor, SampleSource, ToolKind, BRUSH_SIZE_RANGE};
 use crate::theme;
 
-pub fn show(ui: &mut egui::Ui, editor: &mut Editor, show_grid: bool, commands: &mut Vec<Command>) {
+/// What the options bar shows besides the editor's own state.
+pub struct ToolContext<'a> {
+    pub show_grid: bool,
+    pub fonts: &'a [TextFont],
+    pub brushes: &'a [SavedBrush],
+    /// A pen that reports pressure was used: offer the pressure switch.
+    pub pen_seen: bool,
+    pub drawing: &'a mut DrawingSettings,
+}
+
+pub fn show(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    context: ToolContext<'_>,
+    commands: &mut Vec<Command>,
+) {
     ui.horizontal_centered(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
         paint_icon(
@@ -34,7 +51,21 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, show_grid: bool, commands: &
             if resp.changed() {
                 editor.settings.brush_size = size;
             }
-            brush_shape(ui, editor);
+            brush_shape(ui, editor, context.brushes, commands);
+        }
+        if matches!(editor.tool, ToolKind::Pencil | ToolKind::Eraser) {
+            let before = *context.drawing;
+            if editor.settings.brush_size == 1 {
+                ui.toggle_value(&mut context.drawing.pixel_perfect, "Pixel-perfect")
+                    .on_hover_text("Skip the doubled pixel in corners, so lines stay 1 px thin");
+            }
+            if context.pen_seen {
+                ui.toggle_value(&mut context.drawing.pen_pressure, "Pressure")
+                    .on_hover_text("Press lightly with the pen for a thin line");
+            }
+            if *context.drawing != before {
+                commands.push(Command::SettingsChanged);
+            }
         }
         if matches!(
             editor.tool,
@@ -86,11 +117,12 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, show_grid: bool, commands: &
             ToolKind::Select | ToolKind::Lasso | ToolKind::MagicWand => {
                 selection_options(ui, editor, commands)
             }
+            ToolKind::Text => text_options(ui, editor, context.fonts, commands),
             ToolKind::Crop => crop_options(ui, editor, commands),
         }
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let mut grid = show_grid;
+            let mut grid = context.show_grid;
             if ui
                 .checkbox(&mut grid, "Grid")
                 .on_hover_text("Show the pixel grid when zoomed in (Ctrl+G)")
@@ -102,32 +134,130 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, show_grid: bool, commands: &
     });
 }
 
-/// Brush tip: square, circle, or the custom brush made from a selection.
-fn brush_shape(ui: &mut egui::Ui, editor: &mut Editor) {
+/// Brush tip: square, circle, or one of the saved brushes.
+fn brush_shape(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    brushes: &[SavedBrush],
+    commands: &mut Vec<Command>,
+) {
     use crate::core::raster::BrushShape;
-    let has_custom = editor.custom_brush.is_some();
+    let custom = editor
+        .custom_brush
+        .as_ref()
+        .filter(|_| editor.settings.brush_shape == BrushShape::Custom);
+    let used = custom.and_then(|b| brushes.iter().position(|s| s.brush().as_ref() == Some(b)));
     let mut shape = editor.settings.brush_shape;
-    if shape == BrushShape::Custom && !has_custom {
+    if custom.is_none() && shape == BrushShape::Custom {
         shape = BrushShape::Square;
     }
+    let shown = match (used, shape) {
+        (Some(i), _) => brushes[i].name.as_str(),
+        (None, shape) => shape.name(),
+    };
     egui::ComboBox::from_id_salt("brush-shape")
-        .selected_text(shape.name())
-        .width(78.0)
+        .selected_text(shown)
+        .width(110.0)
         .show_ui(ui, |ui| {
             ui.selectable_value(&mut shape, BrushShape::Square, "Square");
             ui.selectable_value(&mut shape, BrushShape::Circle, "Circle");
-            ui.add_enabled_ui(has_custom, |ui| {
-                ui.selectable_value(&mut shape, BrushShape::Custom, "Custom")
-                    .on_disabled_hover_text(
-                        "Select pixels, then Edit → Use Selection as Brush (Ctrl+B)",
-                    );
-            });
+            if !brushes.is_empty() {
+                ui.separator();
+            }
+            for (i, saved) in brushes.iter().enumerate() {
+                let Some(brush) = saved.brush() else { continue };
+                ui.horizontal(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+                    let color = theme::text_primary();
+                    super::brushes::paint_tip(ui.painter(), rect, &brush, color);
+                    if ui.selectable_label(used == Some(i), &saved.name).clicked() {
+                        commands.push(Command::SelectBrush(i));
+                    }
+                });
+            }
+            ui.separator();
+            if ui
+                .button("Manage Brushes…")
+                .on_hover_text("Select pixels and press Ctrl+B to add a brush")
+                .clicked()
+            {
+                commands.push(Command::ManageBrushes);
+            }
         })
         .response
         .on_hover_text("Brush tip");
     editor.settings.brush_shape = shape;
-    if let (BrushShape::Custom, Some(b)) = (shape, &editor.custom_brush) {
-        hint(ui, &format!("{}×{}", b.width, b.height));
+}
+
+/// Text tool: font, size, alignment, spacing and outline.
+fn text_options(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    fonts: &[TextFont],
+    commands: &mut Vec<Command>,
+) {
+    let s = &mut editor.text_style;
+    let font = fonts.get(s.font).or(fonts.first());
+    egui::ComboBox::from_id_salt("text-font")
+        .selected_text(font.map_or("", |f| f.name.as_str()))
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            for (i, f) in fonts.iter().enumerate() {
+                ui.selectable_value(&mut s.font, i, &f.name);
+            }
+            ui.separator();
+            if ui
+                .button("Load Font…")
+                .on_hover_text("Use any .ttf or .otf font")
+                .clicked()
+            {
+                commands.push(Command::LoadFont);
+            }
+        });
+    if font.is_some_and(TextFont::has_free_height) {
+        ui.add(
+            egui::DragValue::new(&mut s.height)
+                .range(FONT_HEIGHTS)
+                .suffix(" px"),
+        )
+        .on_hover_text(
+            "Height of a line. Pixel fonts look right only at the size they were drawn for",
+        );
+    }
+    ui.add(
+        egui::DragValue::new(&mut s.scale)
+            .range(1..=MAX_TEXT_SCALE)
+            .prefix("×"),
+    )
+    .on_hover_text("Enlarge every pixel of the text");
+    ui.separator();
+    ui.spacing_mut().item_spacing.x = 2.0;
+    for (align, name) in [
+        (TextAlign::Left, "Left"),
+        (TextAlign::Center, "Center"),
+        (TextAlign::Right, "Right"),
+    ] {
+        ui.selectable_value(&mut s.align, align, name);
+    }
+    ui.spacing_mut().item_spacing.x = 8.0;
+    ui.separator();
+    ui.add(
+        egui::DragValue::new(&mut s.letter_spacing)
+            .range(-4..=32)
+            .prefix("Letters "),
+    )
+    .on_hover_text("Extra pixels between letters");
+    ui.add(
+        egui::DragValue::new(&mut s.line_spacing)
+            .range(-16..=32)
+            .prefix("Lines "),
+    )
+    .on_hover_text("Extra pixels between lines");
+    ui.checkbox(&mut s.outline, "Outline")
+        .on_hover_text("One pixel around the letters, in the secondary color");
+    if editor.text.is_none() {
+        hint(ui, "Click the canvas and type");
     }
 }
 
@@ -336,7 +466,7 @@ fn selection_options(ui: &mut egui::Ui, editor: &mut Editor, commands: &mut Vec<
     let tip = if editor.tool == ToolKind::Select {
         "Drag inside: move pixels · Ctrl+drag: move outline · Arrows: nudge"
     } else {
-        "Shift: add · Alt: subtract · Arrows: nudge · M to move pixels"
+        "Drag inside: move pixels · Shift: add · Alt: subtract"
     };
     hint(ui, tip);
 }
@@ -387,13 +517,21 @@ mod tests {
         let doc = Document::new(8, 8, Rgba::TRANSPARENT).expect("valid");
         let mut e = Editor::new(doc, None, "T".into());
         let ctx = egui::Context::default();
+        let fonts = crate::core::text::builtin_fonts();
         for tool in ToolKind::ALL {
             e.set_tool(tool);
             for _ in 0..2 {
                 let _ = ctx.run(egui::RawInput::default(), |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         let mut commands = Vec::new();
-                        show(ui, &mut e, true, &mut commands);
+                        let context = ToolContext {
+                            show_grid: true,
+                            fonts: &fonts,
+                            brushes: &[],
+                            pen_seen: true,
+                            drawing: &mut DrawingSettings::default(),
+                        };
+                        show(ui, &mut e, context, &mut commands);
                         assert!(commands.is_empty(), "{tool:?}: {commands:?}");
                     });
                 });

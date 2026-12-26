@@ -128,6 +128,9 @@ impl KageroApp {
             SettingsAction::OpenRecoveryFolder => {
                 crate::ui::export_dialog::open_folder(self.recovery.dir());
             }
+            SettingsAction::OpenPalettes => open_url(ctx, release::palettes_url()),
+            SettingsAction::OpenLinks(on) => self.set_opens_links(on),
+            SettingsAction::ShowThemes => {}
             SettingsAction::DiscordDisconnect => self
                 .discord
                 .disconnect(self.config.discord.clear_on_disable),

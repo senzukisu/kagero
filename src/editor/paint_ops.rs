@@ -43,6 +43,50 @@ impl PaletteScope {
     }
 }
 
+impl CustomBrush {
+    /// A tip from one flag per pixel (row by row). `None` if the size and the flags
+    /// don't fit together or no pixel is set.
+    pub fn from_bits(width: u32, height: u32, bits: &[bool]) -> Option<Self> {
+        let sides = 1..=MAX_BRUSH_SIDE;
+        if !sides.contains(&width)
+            || !sides.contains(&height)
+            || bits.len() != (width * height) as usize
+        {
+            return None;
+        }
+        let (cx, cy) = ((width as i32 - 1) / 2, (height as i32 - 1) / 2);
+        let offsets: Vec<(i32, i32)> = bits
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| **on)
+            .map(|(i, _)| {
+                (
+                    (i as u32 % width) as i32 - cx,
+                    (i as u32 / width) as i32 - cy,
+                )
+            })
+            .collect();
+        (!offsets.is_empty()).then_some(Self {
+            offsets,
+            width,
+            height,
+        })
+    }
+
+    /// One flag per pixel, row by row.
+    pub fn bits(&self) -> Vec<bool> {
+        let (cx, cy) = ((self.width as i32 - 1) / 2, (self.height as i32 - 1) / 2);
+        let mut bits = vec![false; (self.width * self.height) as usize];
+        for &(dx, dy) in &self.offsets {
+            let (x, y) = (dx + cx, dy + cy);
+            if x >= 0 && y >= 0 && x < self.width as i32 && y < self.height as i32 {
+                bits[(y as u32 * self.width + x as u32) as usize] = true;
+            }
+        }
+        bits
+    }
+}
+
 impl Editor {
     /// Polygon tool: adds a corner, or starts a polygon. Clicking the last corner
     /// again (or double-clicking) finishes it.

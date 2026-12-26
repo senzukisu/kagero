@@ -22,9 +22,14 @@ use crate::export::{
 use crate::services::dialogs as native;
 use crate::theme;
 use crate::ui::dialogs::accent_button;
+use crate::ui::icons::{paint_icon, Icon, Tint};
+use crate::ui::widgets::segmented;
 
 /// Largest preview size in points.
-const PREVIEW: Vec2 = Vec2::new(300.0, 210.0);
+const PREVIEW: Vec2 = Vec2::new(320.0, 260.0);
+/// Width of the whole window, and of the options beside the preview.
+const WIDTH: f32 = 760.0;
+const OPTIONS: f32 = 410.0;
 
 struct Preview {
     key: (Vec<usize>, LayerSource, u64),
@@ -135,9 +140,9 @@ impl ExportDialog {
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .default_width(700.0)
+            .default_width(WIDTH)
             .show(ctx, |ui| {
-                ui.set_width(700.0);
+                ui.set_width(WIDTH);
                 self.contents(ui, editor, selected, settings);
             });
         if !open && !self.is_running() {
@@ -197,32 +202,32 @@ impl ExportDialog {
         let running = self.is_running();
         ui.add_enabled_ui(!running, |ui| {
             ui.horizontal(|ui| {
-                for (kind, label) in [
-                    (ExportKind::Image, "Image"),
-                    (ExportKind::Animation, "Animation"),
-                    (ExportKind::SpriteSheet, "Sprite Sheet"),
+                ui.spacing_mut().item_spacing.x = 8.0;
+                for (kind, icon, title, about) in [
+                    (ExportKind::Image, Icon::Image, "Image", "PNG, WebP or JPEG"),
+                    (
+                        ExportKind::Animation,
+                        Icon::Film,
+                        "Animation",
+                        "GIF or WebP",
+                    ),
+                    (
+                        ExportKind::SpriteSheet,
+                        Icon::Grid,
+                        "Sprite Sheet",
+                        "All frames in one image",
+                    ),
                 ] {
-                    let selected_tab = s.kind == kind;
-                    let text = RichText::new(label).strong().color(if selected_tab {
-                        theme::accent()
-                    } else {
-                        theme::text_primary()
-                    });
-                    if ui
-                        .add_sized(
-                            [110.0, 28.0],
-                            egui::SelectableLabel::new(selected_tab, text),
-                        )
-                        .clicked()
-                    {
+                    if kind_card(ui, icon, title, about, s.kind == kind).clicked() {
                         s.kind = kind;
                         self.result = None;
                         self.confirm = None;
+                        self.message = None;
                     }
                 }
             });
         });
-        ui.separator();
+        ui.add_space(8.0);
 
         // Which frames, and their snapshot for previews and sizes.
         if s.kind == ExportKind::Animation && s.frames == FrameSelection::Current {
@@ -238,38 +243,32 @@ impl ExportDialog {
         let frames = frames_for(s, editor, selected);
         self.refresh_preview(ui.ctx(), editor, &frames, s.layers);
 
-        // Options and preview scroll together if the screen is too short for them,
-        // so the footer (folder, Export) always stays visible.
-        let max_height = (ui.ctx().screen_rect().height() - 260.0).max(200.0);
-        egui::ScrollArea::vertical()
-            .max_height(max_height)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                let mut divider_x = 0.0;
-                let row = ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(370.0);
+        // The preview stays in place; only the options scroll if the screen is too short.
+        let height = (ui.ctx().screen_rect().height() - 330.0).clamp(200.0, 420.0);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.vertical(|ui| {
+                ui.set_width(PREVIEW.x);
+                ui.spacing_mut().item_spacing = Vec2::new(8.0, 5.0);
+                self.preview_ui(ui, s, height - 40.0);
+            });
+            ui.add_space(20.0);
+            ui.vertical(|ui| {
+                ui.set_width(OPTIONS);
+                ui.spacing_mut().item_spacing.x = 8.0;
+                egui::ScrollArea::vertical()
+                    .id_salt(("export-options", format!("{:?}", s.kind)))
+                    .max_height(height)
+                    .min_scrolled_height(height)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.set_width(OPTIONS - 14.0);
                         ui.add_enabled_ui(!running, |ui| {
                             self.options(ui, editor, selected, s, &frames);
                         });
                     });
-                    // A divider as tall as this row: `ui.separator()` here would
-                    // stretch to the whole screen height.
-                    ui.add_space(6.0);
-                    divider_x = ui.cursor().min.x;
-                    ui.add_space(7.0);
-                    ui.vertical(|ui| {
-                        ui.set_width(PREVIEW.x);
-                        self.preview_ui(ui, s);
-                    });
-                });
-                let rect = row.response.rect;
-                ui.painter().vline(
-                    divider_x,
-                    rect.y_range(),
-                    egui::Stroke::new(1.0_f32, theme::border()),
-                );
             });
+        });
         ui.separator();
         self.footer(ui, editor, s, &frames);
     }
@@ -318,28 +317,16 @@ impl ExportDialog {
         section(ui, "Format");
         match s.kind {
             ExportKind::Image => {
-                ui.horizontal(|ui| {
-                    for f in StillFormat::ALL {
-                        ui.radio_value(&mut s.still_format, f, f.label());
-                    }
-                });
+                let all = StillFormat::ALL.map(|f| (f, f.label()));
+                segmented(ui, &mut s.still_format, &all);
             }
             ExportKind::Animation => {
-                ui.horizontal(|ui| {
-                    for f in [AnimationFormat::Gif, AnimationFormat::WebP] {
-                        ui.radio_value(&mut s.animation_format, f, f.label());
-                    }
-                });
+                let all = [AnimationFormat::Gif, AnimationFormat::WebP].map(|f| (f, f.label()));
+                segmented(ui, &mut s.animation_format, &all);
             }
             ExportKind::SpriteSheet => {
-                ui.horizontal(|ui| {
-                    ui.radio_value(&mut s.sheet.image_format, StillFormat::Png, "PNG");
-                    ui.radio_value(
-                        &mut s.sheet.image_format,
-                        StillFormat::WebP,
-                        "WebP (lossless)",
-                    );
-                });
+                let all = [(StillFormat::Png, "PNG"), (StillFormat::WebP, "WebP")];
+                segmented(ui, &mut s.sheet.image_format, &all);
             }
         }
 
@@ -437,14 +424,8 @@ impl ExportDialog {
         let scale = s.scale_mut();
         ui.add_enabled_ui(!auto, |ui| {
             ui.horizontal(|ui| {
-                for v in [1u32, 2, 3, 4, 8] {
-                    if ui
-                        .selectable_label(*scale == v, format!("{}%", v * 100))
-                        .clicked()
-                    {
-                        *scale = v;
-                    }
-                }
+                let sizes = [(1, "1×"), (2, "2×"), (3, "3×"), (4, "4×"), (8, "8×")];
+                segmented(ui, scale, &sizes);
                 ui.add(egui::DragValue::new(scale).range(1..=MAX_SCALE).prefix("×"))
                     .on_hover_text(
                         "Any whole number. Pixels are enlarged as sharp blocks (nearest neighbor).",
@@ -460,25 +441,13 @@ impl ExportDialog {
             ExportKind::SpriteSheet => self.sheet_options(ui, s, frames.len()),
         }
 
-        section(ui, "File names");
-        ui.horizontal(|ui| {
-            ui.label("Base name");
-            ui.add(
-                egui::TextEdit::singleline(&mut s.naming.base_name)
-                    .hint_text(sequence::sanitize_stem(editor.name()))
-                    .desired_width(160.0)
-                    .char_limit(100),
-            );
-            if s.kind == ExportKind::Image {
+        if s.kind == ExportKind::Image {
+            section(ui, "File numbers");
+            ui.horizontal(|ui| {
                 ui.label("Digits");
                 ui.add(egui::DragValue::new(&mut s.naming.digits).range(1..=8));
-            }
-        });
-        if s.kind == ExportKind::Image {
-            ui.checkbox(
-                &mut s.naming.number_single,
-                "Number the file even when exporting one frame",
-            );
+                ui.checkbox(&mut s.naming.number_single, "Even for a single frame");
+            });
         }
     }
 
@@ -755,8 +724,8 @@ impl ExportDialog {
         }
     }
 
-    fn preview_ui(&mut self, ui: &mut egui::Ui, s: &ExportSettings) {
-        section(ui, "Preview");
+    fn preview_ui(&mut self, ui: &mut egui::Ui, s: &ExportSettings, height: f32) {
+        let stage = Vec2::new(PREVIEW.x, PREVIEW.y.min(height));
         let ctx = ui.ctx().clone();
         let Some(p) = &mut self.preview else {
             hint(ui, "No preview");
@@ -806,10 +775,11 @@ impl ExportDialog {
                 None => return,
             },
         };
-        let fit = (PREVIEW.x / size.x).min(PREVIEW.y / size.y);
+        let room = stage - Vec2::splat(16.0);
+        let fit = (room.x / size.x).min(room.y / size.y);
         let fit = if fit >= 1.0 { fit.floor() } else { fit };
         let shown = size * fit;
-        let (rect, _) = ui.allocate_exact_size(PREVIEW, egui::Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(stage, egui::Sense::hover());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, theme::background());
         let img_rect = egui::Rect::from_center_size(rect.center(), shown);
@@ -846,10 +816,10 @@ impl ExportDialog {
         );
         match self.output_info(s) {
             Ok(info) => {
-                ui.label(RichText::new(info).small().color(theme::text_primary()));
+                ui.label(RichText::new(info).color(theme::text_primary()));
             }
             Err(e) => {
-                ui.label(RichText::new(e).small().color(theme::error()));
+                ui.label(RichText::new(e).color(theme::error()));
             }
         }
     }
@@ -937,6 +907,16 @@ impl ExportDialog {
                 .map(|p| p.to_path_buf())
         });
         ui.horizontal(|ui| {
+            ui.label("Name");
+            ui.add_enabled(
+                !self.is_running(),
+                egui::TextEdit::singleline(&mut s.naming.base_name)
+                    .hint_text(sequence::sanitize_stem(editor.name()))
+                    .desired_width(170.0)
+                    .char_limit(100),
+            );
+            ui.label(RichText::new(extension(s)).color(theme::text_secondary()));
+            ui.add_space(8.0);
             ui.label("Folder");
             let text = default_dir.as_ref().map_or_else(
                 || "Choose a folder…".to_owned(),
@@ -965,8 +945,6 @@ impl ExportDialog {
                 }
             }
         });
-        ui.checkbox(&mut s.open_folder_after, "Open the folder after exporting");
-
         if let Some(job) = &self.job {
             let st = job.state();
             let fraction = st.done as f32 / st.total.max(1) as f32;
@@ -1022,36 +1000,106 @@ impl ExportDialog {
 
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if self.is_running() {
-                if ui.button("Cancel Export").clicked() {
-                    if let Some(job) = &self.job {
+            ui.checkbox(&mut s.open_folder_after, "Open the folder after exporting");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(job) = &self.job {
+                    if ui.button("Cancel Export").clicked() {
                         job.cancel();
                     }
+                    return;
                 }
-                return;
-            }
-            let ready = default_dir.is_some() && !frames.is_empty() && self.confirm.is_none();
-            if ui.add_enabled(ready, accent_button("Export")).clicked() {
-                if let Some(dir) = default_dir.clone() {
-                    match self.build_request(editor, s, dir.clone()) {
-                        Ok(request) => {
-                            s.last_dir = Some(dir);
-                            let existing = sequence::existing(&request.output_paths()).len();
-                            if existing > 0 {
-                                self.confirm = Some((request, existing));
-                            } else {
-                                self.start(&ctx, request);
-                            }
+                let ready = default_dir.is_some() && !frames.is_empty() && self.confirm.is_none();
+                let button = accent_button("Export").min_size(Vec2::new(110.0, 30.0));
+                let resp = ui
+                    .add_enabled(ready, button)
+                    .on_disabled_hover_text("Choose a folder first");
+                if ui
+                    .add(egui::Button::new("Close").min_size(Vec2::new(0.0, 30.0)))
+                    .clicked()
+                {
+                    self.open = false;
+                }
+                let Some(dir) = default_dir.filter(|_| resp.clicked()) else {
+                    return;
+                };
+                match self.build_request(editor, s, dir.clone()) {
+                    Ok(request) => {
+                        s.last_dir = Some(dir);
+                        let existing = sequence::existing(&request.output_paths()).len();
+                        if existing > 0 {
+                            self.confirm = Some((request, existing));
+                        } else {
+                            self.start(&ctx, request);
                         }
-                        Err(e) => self.message = Some(e),
                     }
+                    Err(e) => self.message = Some(e),
                 }
-            }
-            if ui.button("Close").clicked() {
-                self.open = false;
-            }
+            });
         });
     }
+}
+
+/// What the name of the exported file ends with.
+fn extension(s: &ExportSettings) -> &'static str {
+    match (s.kind, s.animation_format) {
+        (ExportKind::Image, _) => match s.still_format {
+            StillFormat::Png => ".png",
+            StillFormat::WebP => ".webp",
+            StillFormat::Jpeg => ".jpg",
+        },
+        (ExportKind::Animation, AnimationFormat::Gif) => ".gif",
+        (ExportKind::Animation, AnimationFormat::WebP) => ".webp",
+        (ExportKind::SpriteSheet, _) if s.sheet.image_format == StillFormat::WebP => ".webp",
+        (ExportKind::SpriteSheet, _) => ".png",
+    }
+}
+
+/// One of the three things to export, as a card with an icon.
+fn kind_card(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    title: &str,
+    about: &str,
+    selected: bool,
+) -> egui::Response {
+    let size = Vec2::new((WIDTH - 16.0) / 3.0, 52.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, title)
+    });
+    let painter = ui.painter();
+    let fill = if selected {
+        theme::ember_deep()
+    } else if resp.hovered() {
+        theme::surface_hover()
+    } else {
+        theme::surface()
+    };
+    painter.rect_filled(rect, 0.0, fill);
+    let edge = if selected || resp.has_focus() {
+        theme::accent()
+    } else {
+        theme::border()
+    };
+    super::widgets::outline(painter, rect, edge);
+    let picture = egui::Rect::from_min_size(rect.min + Vec2::new(10.0, 10.0), Vec2::splat(32.0));
+    paint_icon(painter, picture, icon, Tint::Normal);
+    let x = picture.right() + 12.0;
+    painter.text(
+        egui::pos2(x, rect.center().y - 9.0),
+        egui::Align2::LEFT_CENTER,
+        title,
+        theme::font(1),
+        theme::text_primary(),
+    );
+    painter.text(
+        egui::pos2(x, rect.center().y + 10.0),
+        egui::Align2::LEFT_CENTER,
+        about,
+        egui::TextStyle::Small.resolve(ui.style()),
+        theme::text_secondary(),
+    );
+    resp
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
@@ -1070,11 +1118,13 @@ fn warn(ui: &mut egui::Ui, text: &str) {
 /// Opens a folder in the system file manager.
 pub fn open_folder(folder: &std::path::Path) {
     let program = if cfg!(windows) {
-        "explorer"
+        // The full path: an "explorer.exe" lying next to a portable Kagero must not run.
+        let system = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        std::path::Path::new(&system).join("explorer.exe")
     } else if cfg!(target_os = "macos") {
-        "open"
+        "open".into()
     } else {
-        "xdg-open"
+        "xdg-open".into()
     };
     if let Err(e) = std::process::Command::new(program).arg(folder).spawn() {
         tracing::warn!("could not open {}: {e}", folder.display());

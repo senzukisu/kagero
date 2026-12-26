@@ -4,18 +4,23 @@
 //! executes through the editor layer.
 
 pub mod animation_preview;
+pub mod brushes;
 pub mod canvas;
 pub mod dialogs;
 pub mod export_dialog;
+pub mod extra_windows;
+pub mod finder;
 pub mod home;
 pub mod icons;
 pub mod keymap;
 pub mod layers;
 pub mod menu;
 pub mod palette;
+pub mod pointer;
 pub mod settings;
 pub mod shortcuts;
 pub mod status;
+pub mod text_editor;
 pub mod timeline;
 pub mod title_bar;
 pub mod tool_options;
@@ -167,5 +172,28 @@ pub enum Command {
     ExportPalette,
     MovePaletteColor(usize, isize),
     CopyHex(Rgba),
+    // Text tool
+    PlaceText,
+    CancelText,
+    /// Text tool → Load Font….
+    LoadFont,
+    // Brush library
+    SelectBrush(usize),
+    RenameBrush(usize, String),
+    DeleteBrush(usize),
+    ManageBrushes,
+    // View
+    ToggleCustomGrid,
+    ToggleTiledView,
+    TogglePreviewWindow,
+    ToggleReferenceWindow,
+    OpenReference,
+    FindCommand,
+    /// Settings, on the page shown last.
+    OpenSettingsAgain,
+    // The website
+    OpenSite,
+    OpenPalettesSite,
+    OpenDocs,
     UseColor(Rgba),
 }

@@ -55,7 +55,18 @@ pub enum InstallError {
 
 /// A file name allowed in an update package: flat, simple characters only.
 fn allowed_name(name: &str) -> bool {
-    !name.is_empty()
+    // Windows opens devices, not files, under these names (with any extension).
+    const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+    let stem = name.split('.').next().unwrap_or_default().to_uppercase();
+    let numbered = |p: &str| {
+        stem.strip_prefix(p)
+            .is_some_and(|n| n.len() == 1 && n.chars().all(|c| c.is_ascii_digit()))
+    };
+    !DEVICES.contains(&stem.as_str())
+        && !numbered("COM")
+        && !numbered("LPT")
+        && !name.ends_with('.')
+        && !name.is_empty()
         && name.len() <= 64
         && name != "."
         && name != ".."
@@ -71,8 +82,15 @@ fn allowed_name(name: &str) -> bool {
 /// both executables.
 pub fn extract_package(zip_path: &Path, dest: &Path) -> Result<Vec<String>, InstallError> {
     let file = fs::File::open(zip_path)?;
-    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file))
-        .map_err(|e| InstallError::BadPackage(e.to_string()))?;
+    extract_from(std::io::BufReader::new(file), dest)
+}
+
+fn extract_from(
+    package: impl std::io::Read + std::io::Seek,
+    dest: &Path,
+) -> Result<Vec<String>, InstallError> {
+    let mut zip =
+        zip::ZipArchive::new(package).map_err(|e| InstallError::BadPackage(e.to_string()))?;
     if zip.len() > MAX_ENTRIES {
         return Err(InstallError::BadPackage("too many files".into()));
     }
@@ -312,19 +330,74 @@ pub fn install_dir() -> Result<PathBuf, InstallError> {
         .ok_or_else(|| InstallError::NotWritable("unknown install folder".into()))
 }
 
-/// Prepares a verified package and starts the helper. On `Ok` the app must exit
+/// The folder in `%TEMP%` where updates are downloaded and unpacked.
+pub fn work_root() -> PathBuf {
+    std::env::temp_dir().join("kagero-update")
+}
+
+/// A new, empty folder for one install. The name can't be prepared in advance by
+/// another program, and creating it fails if it already exists.
+fn new_work_dir(root: &Path, what: &str) -> std::io::Result<PathBuf> {
+    fs::create_dir_all(root)?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let dir = root.join(format!("{what}-{}-{nanos:x}", std::process::id()));
+    fs::create_dir(&dir)?;
+    Ok(dir)
+}
+
+/// Removes what earlier updates left in [`work_root`]: folders and packages nobody
+/// has touched for a day. Best effort; the helper of a running update may still use
+/// a newer one.
+pub fn clean_work_root(root: &Path, older_than: Duration) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > older_than);
+        if old {
+            let path = entry.path();
+            let _ = if path.is_dir() {
+                fs::remove_dir_all(&path)
+            } else {
+                fs::remove_file(&path)
+            };
+        }
+    }
+}
+
+/// Reads a downloaded package and checks that it still is exactly what was verified
+/// (`sha256`, hex) after the download. The bytes returned are the ones to unpack, so
+/// swapping the file on disk later changes nothing.
+pub fn read_verified_package(package: &Path, sha256: &str) -> Result<Vec<u8>, InstallError> {
+    let bytes = fs::read(package)?;
+    if crate::services::updater::sha256_hex(&bytes) == sha256 {
+        Ok(bytes)
+    } else {
+        Err(InstallError::BadPackage(
+            "it changed after the download was verified; download it again".into(),
+        ))
+    }
+}
+
+/// Unpacks a verified package and starts the helper. On `Ok` the app must exit
 /// promptly so the helper can replace the files.
-pub fn launch_install(package: &Path, version: &str) -> Result<(), InstallError> {
+pub fn launch_install(package: &Path, sha256: &str) -> Result<(), InstallError> {
     if !cfg!(windows) || !crate::release::is_official_build() {
         return Err(InstallError::Unsupported);
     }
     let target = install_dir()?;
     check_writable(&target)?;
-    let work = std::env::temp_dir()
-        .join("kagero-update")
-        .join(format!("install-{version}"));
+    let bytes = read_verified_package(package, sha256)?;
+    let work = new_work_dir(&work_root(), "install")?;
     let staging = work.join("files");
-    extract_package(package, &staging)?;
+    extract_from(std::io::Cursor::new(bytes), &staging)?;
     // Run the helper from outside the install folder so it can replace itself.
     let helper = work.join(UPDATER_EXE);
     fs::copy(staging.join(UPDATER_EXE), &helper)?;
@@ -351,8 +424,7 @@ pub fn launch_restore() -> Result<(), InstallError> {
         ));
     }
     check_writable(&target)?;
-    let work = std::env::temp_dir().join("kagero-update").join("restore");
-    fs::create_dir_all(&work)?;
+    let work = new_work_dir(&work_root(), "restore")?;
     let helper = work.join(UPDATER_EXE);
     fs::copy(target.join(UPDATER_EXE), &helper)?;
     let args = HelperArgs {

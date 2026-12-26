@@ -2,23 +2,21 @@
 
 use std::path::PathBuf;
 
-use egui::Button;
+use egui::{Button, RichText, Ui};
 
-use super::keymap::{Action, Keymap};
+use super::keymap::{Action as A, Keymap};
 use super::settings::SettingsTab;
-use super::Command;
+use super::Command as C;
+use crate::config::Config;
 use crate::editor::{Editor, ToolKind, Transform};
 use crate::export::ExportKind;
+use crate::theme;
 
-/// View state the menu shows as checkmarks and labels.
+/// What the menu shows as check marks and labels.
 pub struct MenuState<'a> {
     pub editor: Option<&'a Editor>,
-    pub recent: &'a [PathBuf],
-    pub show_grid: bool,
+    pub config: &'a Config,
     pub playing: bool,
-    pub onion: bool,
-    pub timeline_visible: bool,
-    pub side_panel_visible: bool,
     pub keymap: &'a Keymap,
     /// Commands of turned-on plugins: plugin id, command id, menu label.
     pub plugin_commands: &'a [(String, String, String)],
@@ -26,683 +24,469 @@ pub struct MenuState<'a> {
     pub plugin_running: bool,
 }
 
-pub fn show(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
+/// One open menu, with short ways to add entries.
+struct Menu<'a, 'c> {
+    ui: &'a mut Ui,
+    state: &'a MenuState<'a>,
+    commands: &'c mut Vec<C>,
+}
+
+impl Menu<'_, '_> {
+    fn add(&mut self, text: &str, keys: &str, enabled: bool, command: C) {
+        self.button(text, keys, enabled, command);
+    }
+
+    fn button(&mut self, text: &str, keys: &str, enabled: bool, command: C) -> egui::Rect {
+        let button = Button::new(text).shortcut_text(keys);
+        let resp = self.ui.add_enabled(enabled, button);
+        if resp.clicked() {
+            self.commands.push(command);
+            self.ui.close_menu();
+        }
+        resp.rect
+    }
+
+    /// An entry that has a shortcut.
+    fn action(&mut self, text: &str, action: A, enabled: bool, command: C) {
+        self.add(text, &self.state.keymap.label(action), enabled, command);
+    }
+
+    /// An entry without a shortcut.
+    fn item(&mut self, text: &str, enabled: bool, command: C) {
+        self.add(text, "", enabled, command);
+    }
+
+    /// An entry with a check mark.
+    fn check(&mut self, text: &str, action: Option<A>, enabled: bool, on: bool, command: C) {
+        let keys = action.map(|a| self.state.keymap.label(a));
+        // Room for the mark, so switched-on and switched-off names line up.
+        let text = format!("      {text}");
+        let rect = self.button(&text, &keys.unwrap_or_default(), enabled, command);
+        let center = egui::pos2(rect.left() + 12.0, rect.center().y);
+        let mark = egui::Rect::from_center_size(center, egui::Vec2::splat(10.0));
+        let color = if on { theme::accent() } else { theme::border() };
+        super::widgets::outline(self.ui.painter(), mark, color);
+        if on {
+            self.ui.painter().rect_filled(mark.shrink(3.0), 0.0, color);
+        }
+    }
+
+    fn line(&mut self) {
+        self.ui.separator();
+    }
+
+    fn has_doc(&self) -> bool {
+        self.state.editor.is_some()
+    }
+
+    /// There is an image and no preview is playing.
+    fn editable(&self) -> bool {
+        self.has_doc() && !self.state.playing
+    }
+
+    fn has_selection(&self) -> bool {
+        self.state.editor.is_some_and(|e| e.selection().is_some())
+    }
+}
+
+/// The name of a menu and what draws it.
+type Entry = (&'static str, fn(&mut Menu<'_, '_>));
+
+pub fn show(ui: &mut Ui, state: &MenuState<'_>, commands: &mut Vec<C>) {
+    let menus: [Entry; 9] = [
+        ("File", file),
+        ("Edit", edit),
+        ("Image", image),
+        ("Tools", tools),
+        ("View", view),
+        ("Layer", layer),
+        ("Frame", frame),
+        ("Plugins", plugins),
+        ("Help", help),
+    ];
     egui::menu::bar(ui, |ui| {
         ui.spacing_mut().button_padding.x = 7.0;
-        ui.menu_button("File", |ui| file_menu(ui, state, commands));
-        ui.menu_button("Edit", |ui| edit_menu(ui, state, commands));
-        ui.menu_button("Image", |ui| image_menu(ui, state, commands));
-        ui.menu_button("Tools", |ui| tools_menu(ui, state, commands));
-        ui.menu_button("View", |ui| view_menu(ui, state, commands));
-        ui.menu_button("Layer", |ui| layer_menu(ui, state, commands));
-        ui.menu_button("Frame", |ui| frame_menu(ui, state, commands));
-        ui.menu_button("Plugins", |ui| plugins_menu(ui, state, commands));
-        ui.menu_button("Help", |ui| help_menu(ui, commands));
+        for (name, contents) in menus {
+            ui.menu_button(name, |ui| {
+                contents(&mut Menu {
+                    ui,
+                    state,
+                    commands,
+                });
+            });
+        }
     });
 }
 
-fn file_menu(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
-    let has_doc = state.editor.is_some();
-    let keys = |a: Action| state.keymap.label(a);
-    item(
-        ui,
-        commands,
-        "New…",
-        &keys(Action::NewDocument),
-        true,
-        Command::NewDocument,
-    );
-    item(
-        ui,
-        commands,
-        "Open…",
-        &keys(Action::Open),
-        true,
-        Command::Open,
-    );
-    ui.add_enabled_ui(!state.recent.is_empty(), |ui| {
+fn file(m: &mut Menu<'_, '_>) {
+    let doc = m.has_doc();
+    m.action("New…", A::NewDocument, true, C::NewDocument);
+    m.action("Open…", A::Open, true, C::Open);
+    let recent: &[PathBuf] = &m.state.config.recent_files;
+    let commands = &mut *m.commands;
+    m.ui.add_enabled_ui(!recent.is_empty(), |ui| {
         ui.menu_button("Open Recent", |ui| {
-            for path in state.recent {
-                let label = path.display().to_string();
-                if ui.button(label).clicked() {
-                    commands.push(Command::OpenPath(path.clone()));
+            for path in recent {
+                if ui.button(path.display().to_string()).clicked() {
+                    commands.push(C::OpenPath(path.clone()));
                     ui.close_menu();
                 }
             }
         });
     });
-    ui.separator();
-    item(
-        ui,
-        commands,
-        "Save",
-        &keys(Action::Save),
-        has_doc,
-        Command::Save,
+    m.item("Recover Projects…", true, C::OpenRecovery);
+    m.line();
+    m.action("Save", A::Save, doc, C::Save);
+    m.action("Save As…", A::SaveAs, doc, C::SaveAs);
+    m.line();
+    m.action("Export…", A::Export, doc, C::OpenExport(ExportKind::Image));
+    m.action("Quick Export as PNG…", A::ExportFrame, doc, C::ExportPng);
+    m.item(
+        "Export Animation…",
+        doc,
+        C::OpenExport(ExportKind::Animation),
     );
-    item(
-        ui,
-        commands,
-        "Save As…",
-        &keys(Action::SaveAs),
-        has_doc,
-        Command::SaveAs,
-    );
-    if ui.button("Recover Projects…").clicked() {
-        commands.push(Command::OpenRecovery);
-        ui.close_menu();
-    }
-    item(
-        ui,
-        commands,
-        "Export Current Frame as PNG…",
-        &keys(Action::ExportFrame),
-        has_doc,
-        Command::ExportPng,
-    );
-    item(
-        ui,
-        commands,
-        "Export…",
-        &keys(Action::Export),
-        has_doc,
-        Command::OpenExport(ExportKind::Image),
-    );
-    item(
-        ui,
-        commands,
-        "Export Animation as GIF…",
-        "",
-        has_doc,
-        Command::OpenExport(ExportKind::Animation),
-    );
-    item(
-        ui,
-        commands,
+    m.item(
         "Export Sprite Sheet…",
-        "",
-        has_doc,
-        Command::OpenExport(ExportKind::SpriteSheet),
+        doc,
+        C::OpenExport(ExportKind::SpriteSheet),
     );
-    ui.separator();
-    item(
-        ui,
-        commands,
-        "Settings…",
-        &keys(Action::Settings),
-        true,
-        Command::OpenSettings(SettingsTab::General),
-    );
-    ui.separator();
-    item(
-        ui,
-        commands,
-        "Close Document",
-        &keys(Action::Close),
-        has_doc,
-        Command::CloseDocument,
-    );
-    item(ui, commands, "Exit", "Alt+F4", true, Command::Exit);
+    m.line();
+    m.action("Settings…", A::Settings, true, C::OpenSettingsAgain);
+    m.line();
+    m.action("Close Image", A::Close, doc, C::CloseDocument);
+    m.add("Exit", "Alt+F4", true, C::Exit);
 }
 
-fn edit_menu(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
-    let editor = state.editor;
-    let has_doc = state.editor.is_some();
-    let editable = state.editor.is_some() && !state.playing;
-    let keys = |a: Action| state.keymap.label(a);
-    let (undo, redo) = editor.map_or((None, None), |e| {
+fn edit(m: &mut Menu<'_, '_>) {
+    let (undo, redo) = m.state.editor.map_or((None, None), |e| {
         (e.history().undo_label(), e.history().redo_label())
     });
-    let undo_text = undo.map_or("Undo".to_owned(), |l| format!("Undo {l}"));
-    let redo_text = redo.map_or("Redo".to_owned(), |l| format!("Redo {l}"));
-    item(
-        ui,
-        commands,
-        &undo_text,
-        &keys(Action::Undo),
-        undo.is_some(),
-        Command::Undo,
-    );
-    item(
-        ui,
-        commands,
-        &redo_text,
-        &keys(Action::Redo),
-        redo.is_some(),
-        Command::Redo,
-    );
-    ui.separator();
-    ui.separator();
-    let has_selection = editor.is_some_and(|e| e.selection().is_some());
-    let has_clipboard = editor.is_some_and(|e| e.clipboard.is_some());
-    let sel_edit = editable && has_selection;
-    item(ui, commands, "Cut", "Ctrl+X", sel_edit, Command::Cut);
-    item(ui, commands, "Copy", "Ctrl+C", has_selection, Command::Copy);
-    item(
-        ui,
-        commands,
-        "Paste",
-        "Ctrl+V",
-        editable && has_clipboard,
-        Command::Paste,
-    );
-    item(
-        ui,
-        commands,
-        "Delete Selection",
-        &keys(Action::DeleteSelection),
-        sel_edit,
-        Command::DeleteSelection,
-    );
-    item(
-        ui,
-        commands,
+    let with = |word: &str, label: Option<&str>| match label {
+        Some(l) => format!("{word} {l}"),
+        None => word.to_owned(),
+    };
+    m.action(&with("Undo", undo), A::Undo, undo.is_some(), C::Undo);
+    m.action(&with("Redo", redo), A::Redo, redo.is_some(), C::Redo);
+    m.line();
+    let editable = m.editable();
+    let selected = m.has_selection();
+    let clipboard = m.state.editor.is_some_and(|e| e.clipboard.is_some());
+    m.add("Cut", "Ctrl+X", editable && selected, C::Cut);
+    m.add("Copy", "Ctrl+C", selected, C::Copy);
+    m.add("Paste", "Ctrl+V", editable && clipboard, C::Paste);
+    m.action(
         "Duplicate Selection",
-        &keys(Action::Duplicate),
-        sel_edit,
-        Command::DuplicateSelection,
+        A::Duplicate,
+        editable && selected,
+        C::DuplicateSelection,
     );
-    ui.separator();
-    item(
-        ui,
-        commands,
-        "Select All",
-        &keys(Action::SelectAll),
-        editable,
-        Command::SelectAll,
+    m.action(
+        "Delete Selection",
+        A::DeleteSelection,
+        editable && selected,
+        C::DeleteSelection,
     );
-    item(
-        ui,
-        commands,
-        "Deselect",
-        "Esc",
-        has_selection,
-        Command::Deselect,
-    );
-    item(
-        ui,
-        commands,
+    m.line();
+    m.action("Select All", A::SelectAll, editable, C::SelectAll);
+    m.add("Deselect", "Esc", selected, C::Deselect);
+    m.action(
         "Invert Selection",
-        &keys(Action::InvertSelection),
+        A::InvertSelection,
         editable,
-        Command::InvertSelection,
+        C::InvertSelection,
     );
-    item(
-        ui,
-        commands,
+    m.line();
+    m.action(
         "Use Selection as Brush",
-        &keys(Action::BrushFromSelection),
-        has_selection,
-        Command::BrushFromSelection,
+        A::BrushFromSelection,
+        selected,
+        C::BrushFromSelection,
     );
-    ui.separator();
-    item(
-        ui,
-        commands,
-        "Swap Colors",
-        &keys(Action::SwapColors),
-        has_doc,
-        Command::SwapColors,
-    );
+    m.item("Manage Brushes…", m.has_doc(), C::ManageBrushes);
+    m.action("Swap Colors", A::SwapColors, m.has_doc(), C::SwapColors);
 }
 
-fn image_menu(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
-    let editor = state.editor;
-    let editable = state.editor.is_some() && !state.playing;
-    let keys = |a: Action| state.keymap.label(a);
-    item(
-        ui,
-        commands,
-        "Canvas Size…",
-        &keys(Action::CanvasSize),
-        editable,
-        Command::OpenCanvasSize,
-    );
-    item(
-        ui,
-        commands,
-        "Crop",
-        &keys(Action::Crop),
-        editable,
-        Command::SetTool(ToolKind::Crop),
-    );
-    item(
-        ui,
-        commands,
+fn image(m: &mut Menu<'_, '_>) {
+    let editable = m.editable();
+    m.action("Canvas Size…", A::CanvasSize, editable, C::OpenCanvasSize);
+    m.action("Crop", A::Crop, editable, C::SetTool(ToolKind::Crop));
+    m.item(
         "Crop to Selection",
-        "",
-        editable && editor.is_some_and(|e| e.selection().is_some()),
-        Command::CropToSelection,
+        editable && m.has_selection(),
+        C::CropToSelection,
     );
-    item(
-        ui,
-        commands,
-        "Convert to Palette…",
-        "",
-        editable,
-        Command::OpenConvertPalette,
-    );
-    ui.separator();
-    let target = if editor.is_some_and(|e| e.selection().is_some()) {
-        "Selection"
+    m.item("Convert to Palette…", editable, C::OpenConvertPalette);
+    m.line();
+    let target = if m.has_selection() {
+        "selection"
     } else {
-        "Layer"
+        "layer"
     };
-    ui.label(
-        egui::RichText::new(format!("Applies to: {target}"))
+    m.ui.label(
+        RichText::new(format!("Applies to the {target}"))
             .small()
             .weak(),
     );
     for (text, action, kind) in [
         (
             "Flip Horizontal",
-            Some(Action::FlipHorizontal),
+            Some(A::FlipHorizontal),
             Transform::FlipHorizontal,
         ),
         (
             "Flip Vertical",
-            Some(Action::FlipVertical),
+            Some(A::FlipVertical),
             Transform::FlipVertical,
         ),
         (
             "Rotate 90° Clockwise",
-            Some(Action::RotateCw),
+            Some(A::RotateCw),
             Transform::Rotate90,
         ),
-        ("Rotate 180°", None, Transform::Rotate180),
         (
             "Rotate 90° Counterclockwise",
-            Some(Action::RotateCcw),
+            Some(A::RotateCcw),
             Transform::Rotate270,
         ),
+        ("Rotate 180°", None, Transform::Rotate180),
     ] {
-        let shortcut = action.map(keys).unwrap_or_default();
-        item(
-            ui,
-            commands,
+        let keys = action.map(|a| m.state.keymap.label(a));
+        m.add(
             text,
-            &shortcut,
+            &keys.unwrap_or_default(),
             editable,
-            Command::Transform(kind),
+            C::Transform(kind),
         );
     }
 }
 
-fn tools_menu(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
-    let editor = state.editor;
-    let has_doc = state.editor.is_some();
-    let keys = |a: Action| state.keymap.label(a);
-    let current = editor.map(|e| e.tool);
+fn tools(m: &mut Menu<'_, '_>) {
+    let current = m.state.editor.map(|e| e.tool);
     for tool in ToolKind::ALL {
-        let mut b = Button::new(tool.name()).shortcut_text(keys(Action::for_tool(tool)));
-        if current == Some(tool) {
-            b = b.selected(true);
-        }
-        if ui.add_enabled(has_doc, b).clicked() {
-            commands.push(Command::SetTool(tool));
-            ui.close_menu();
-        }
+        let action = Some(A::for_tool(tool));
+        let on = current == Some(tool);
+        m.check(tool.name(), action, m.has_doc(), on, C::SetTool(tool));
     }
 }
 
-fn view_menu(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
-    let has_doc = state.editor.is_some();
-    let keys = |a: Action| state.keymap.label(a);
-    check(
-        ui,
-        commands,
+fn view(m: &mut Menu<'_, '_>) {
+    let doc = m.has_doc();
+    let c = m.state.config;
+    m.action("Zoom In", A::ZoomIn, doc, C::ZoomIn);
+    m.action("Zoom Out", A::ZoomOut, doc, C::ZoomOut);
+    m.action("Actual Size (100%)", A::ActualSize, doc, C::ZoomActual);
+    m.action("Fit to Window", A::Fit, doc, C::FitCanvas);
+    m.action("Center Canvas", A::Center, doc, C::CenterCanvas);
+    m.line();
+    m.check(
         "Pixel Grid",
-        &keys(Action::Grid),
+        Some(A::Grid),
         true,
-        state.show_grid,
-        Command::ToggleGrid,
+        c.show_grid,
+        C::ToggleGrid,
     );
-    check(
-        ui,
-        commands,
+    let cells = format!("Custom Grid ({}×{})", c.grid.width, c.grid.height);
+    m.check(
+        &cells,
+        Some(A::CustomGrid),
+        true,
+        c.grid.enabled,
+        C::ToggleCustomGrid,
+    );
+    m.check(
+        "Onion Skin",
+        Some(A::OnionSkin),
+        doc,
+        c.onion.enabled,
+        C::ToggleOnionSkin,
+    );
+    m.check(
+        "Tiled View",
+        None,
+        doc,
+        c.experimental.tiled_view,
+        C::ToggleTiledView,
+    );
+    m.line();
+    m.check(
         "Timeline",
-        &keys(Action::Timeline),
+        Some(A::Timeline),
         true,
-        state.timeline_visible,
-        Command::ToggleTimeline,
+        c.ui.timeline_visible,
+        C::ToggleTimeline,
     );
-    check(
-        ui,
-        commands,
+    m.check(
         "Colors & Layers Panel",
-        &keys(Action::SidePanel),
+        Some(A::SidePanel),
         true,
-        state.side_panel_visible,
-        Command::ToggleSidePanel,
+        c.ui.side_panel_visible,
+        C::ToggleSidePanel,
     );
-    ui.separator();
-    item(ui, commands, "Zoom In", "+", has_doc, Command::ZoomIn);
-    item(ui, commands, "Zoom Out", "−", has_doc, Command::ZoomOut);
-    item(
-        ui,
-        commands,
-        "Actual Size (100%)",
-        &keys(Action::ActualSize),
-        has_doc,
-        Command::ZoomActual,
+    let x = c.experimental;
+    m.check(
+        "Preview Window",
+        None,
+        doc,
+        x.preview_window,
+        C::TogglePreviewWindow,
     );
-    item(
-        ui,
-        commands,
-        "Fit to Window",
-        &keys(Action::Fit),
-        has_doc,
-        Command::FitCanvas,
-    );
-    item(
-        ui,
-        commands,
-        "Center Canvas",
-        &keys(Action::Center),
-        has_doc,
-        Command::CenterCanvas,
+    m.check(
+        "Reference Image",
+        None,
+        doc,
+        x.reference_window,
+        C::ToggleReferenceWindow,
     );
 }
 
-fn layer_menu(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
-    let editor = state.editor;
-    let editable = state.editor.is_some() && !state.playing;
-    let keys = |a: Action| state.keymap.label(a);
-    let (count, active, can_add) = editor.map_or((0, 0, false), |e| {
+fn layer(m: &mut Menu<'_, '_>) {
+    let editable = m.editable();
+    let editor = m.state.editor;
+    let (count, active, room) = editor.map_or((0, 0, false), |e| {
         let d = e.document();
         (d.layer_count(), d.active_index(), d.can_add_layer().is_ok())
     });
-    item(
-        ui,
-        commands,
-        "New Layer",
-        &keys(Action::NewLayer),
-        can_add && editable,
-        Command::AddLayer,
-    );
-    item(
-        ui,
-        commands,
+    let mergeable = editable && editor.is_some_and(|e| e.can_merge_down(active).is_ok());
+    m.action("New Layer", A::NewLayer, room && editable, C::AddLayer);
+    m.action(
         "Duplicate Layer",
-        &keys(Action::DuplicateLayer),
-        can_add && editable,
-        Command::DuplicateLayer,
+        A::DuplicateLayer,
+        room && editable,
+        C::DuplicateLayer,
     );
-    item(
-        ui,
-        commands,
-        "Merge Down",
-        &keys(Action::MergeDown),
-        editable && editor.is_some_and(|e| e.can_merge_down(active).is_ok()),
-        Command::MergeDown,
-    );
-    item(
-        ui,
-        commands,
-        "Delete Layer",
-        "",
-        count > 1 && editable,
-        Command::DeleteLayer,
-    );
-    item(
-        ui,
-        commands,
+    m.action("Merge Down", A::MergeDown, mergeable, C::MergeDown);
+    m.item("Delete Layer", count > 1 && editable, C::DeleteLayer);
+    m.action(
         "Rename Layer…",
-        &keys(Action::RenameLayer),
+        A::RenameLayer,
         editable,
-        Command::BeginRenameLayer(active),
+        C::BeginRenameLayer(active),
     );
-    item(
-        ui,
-        commands,
-        "Toggle Visibility",
-        "",
-        editable,
-        Command::ToggleLayerVisibility(active),
-    );
+    m.line();
     if let Some(layer) = editor.and_then(|e| e.document().layers().get(active)) {
+        m.check(
+            "Visible",
+            None,
+            editable,
+            layer.visible,
+            C::ToggleLayerVisibility(active),
+        );
         let mut lock = layer.props();
         lock.locked = !lock.locked;
-        check(
-            ui,
-            commands,
+        m.check(
             "Lock Layer",
-            "",
+            None,
             editable,
             layer.locked,
-            Command::SetLayerProps(active, lock),
+            C::SetLayerProps(active, lock),
         );
         let mut alpha = layer.props();
         alpha.alpha_lock = !alpha.alpha_lock;
-        check(
-            ui,
-            commands,
+        m.check(
             "Alpha Lock",
-            "",
+            None,
             editable,
             layer.alpha_lock,
-            Command::SetLayerProps(active, alpha),
+            C::SetLayerProps(active, alpha),
         );
+        m.line();
     }
-    ui.separator();
-    item(
-        ui,
-        commands,
+    m.action(
         "Move Up",
-        &keys(Action::LayerUp),
+        A::LayerUp,
         editable && active + 1 < count,
-        Command::LayerUp,
+        C::LayerUp,
     );
-    item(
-        ui,
-        commands,
+    m.action(
         "Move Down",
-        &keys(Action::LayerDown),
+        A::LayerDown,
         editable && active > 0,
-        Command::LayerDown,
+        C::LayerDown,
     );
 }
 
-fn frame_menu(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
-    let editor = state.editor;
-    let has_doc = state.editor.is_some();
-    let editable = state.editor.is_some() && !state.playing;
-    let keys = |a: Action| state.keymap.label(a);
-    let (count, active, can_add) = editor.map_or((0, 0, false), |e| {
+fn frame(m: &mut Menu<'_, '_>) {
+    let doc = m.has_doc();
+    let editable = m.editable();
+    let playing = m.state.playing;
+    let (count, active, room, tags) = m.state.editor.map_or((0, 0, false, false), |e| {
         let d = e.document();
         (
             d.frame_count(),
             d.active_frame_index(),
             d.can_add_frame().is_ok(),
+            !d.tags().is_empty(),
         )
     });
-    let play_label = if state.playing {
+    let play = if playing {
         "Stop Preview"
     } else {
         "Play Preview"
     };
-    item(
-        ui,
-        commands,
-        play_label,
-        &keys(Action::Play),
-        has_doc && (count > 1 || state.playing),
-        Command::TogglePlayback,
+    m.action(
+        play,
+        A::Play,
+        doc && (count > 1 || playing),
+        C::TogglePlayback,
     );
-    item(
-        ui,
-        commands,
-        "First Frame",
-        &keys(Action::FirstFrame),
-        has_doc,
-        Command::FirstFrame,
-    );
-    item(
-        ui,
-        commands,
-        "Previous Frame",
-        &keys(Action::PrevFrame),
-        has_doc,
-        Command::PrevFrame,
-    );
-    item(ui, commands, "Next Frame", ".", has_doc, Command::NextFrame);
-    ui.separator();
-    item(
-        ui,
-        commands,
-        "New Frame",
-        &keys(Action::NewFrame),
-        editable && can_add,
-        Command::AddFrame,
-    );
-    item(
-        ui,
-        commands,
+    m.action("First Frame", A::FirstFrame, doc, C::FirstFrame);
+    m.action("Previous Frame", A::PrevFrame, doc, C::PrevFrame);
+    m.action("Next Frame", A::NextFrame, doc, C::NextFrame);
+    m.line();
+    m.action("New Frame", A::NewFrame, editable && room, C::AddFrame);
+    m.action(
         "Duplicate Frame",
-        &keys(Action::DuplicateFrame),
-        editable && can_add,
-        Command::DuplicateFrame,
+        A::DuplicateFrame,
+        editable && room,
+        C::DuplicateFrame,
     );
-    item(
-        ui,
-        commands,
+    m.item(
         "Delete Frame",
-        "",
         editable && count > 1,
-        Command::DeleteFrame(active),
+        C::DeleteFrame(active),
     );
-    item(
-        ui,
-        commands,
+    m.item(
         "Move Frame Left",
-        "",
         editable && active > 0,
-        Command::MoveFrameLeft(active),
+        C::MoveFrameLeft(active),
     );
-    item(
-        ui,
-        commands,
+    m.item(
         "Move Frame Right",
-        "",
         editable && active + 1 < count,
-        Command::MoveFrameRight(active),
+        C::MoveFrameRight(active),
     );
-    ui.separator();
-    let has_tags = editor.is_some_and(|e| !e.document().tags().is_empty());
-    item(
-        ui,
-        commands,
-        "New Tag…",
-        &keys(Action::NewTag),
-        editable,
-        Command::NewTag,
-    );
-    item(
-        ui,
-        commands,
-        "Previous Tag",
-        &keys(Action::PrevTag),
-        has_tags,
-        Command::PrevTag,
-    );
-    item(
-        ui,
-        commands,
-        "Next Tag",
-        &keys(Action::NextTag),
-        has_tags,
-        Command::NextTag,
-    );
-    ui.separator();
-    check(
-        ui,
-        commands,
-        "Onion Skin",
-        &keys(Action::OnionSkin),
-        has_doc,
-        state.onion,
-        Command::ToggleOnionSkin,
-    );
+    m.line();
+    m.action("New Tag…", A::NewTag, editable, C::NewTag);
+    m.action("Previous Tag", A::PrevTag, tags, C::PrevTag);
+    m.action("Next Tag", A::NextTag, tags, C::NextTag);
 }
 
-fn plugins_menu(ui: &mut egui::Ui, state: &MenuState<'_>, commands: &mut Vec<Command>) {
-    let editable = state.editor.is_some() && !state.playing;
-    if state.plugin_commands.is_empty() {
-        ui.add_enabled(false, egui::Button::new("No plugins turned on"));
+fn plugins(m: &mut Menu<'_, '_>) {
+    let ready = m.editable() && !m.state.plugin_running;
+    if m.state.plugin_commands.is_empty() {
+        m.ui.add_enabled(false, Button::new("No plugins turned on"));
     }
-    for (plugin, command, label) in state.plugin_commands {
-        item(
-            ui,
-            commands,
-            label,
-            "",
-            editable && !state.plugin_running,
-            Command::RunPlugin(plugin.clone(), command.clone()),
-        );
+    for (plugin, command, label) in m.state.plugin_commands {
+        m.item(label, ready, C::RunPlugin(plugin.clone(), command.clone()));
     }
-    ui.separator();
-    item(
-        ui,
-        commands,
-        "Manage Plugins…",
-        "",
+    m.line();
+    m.item("Manage Plugins…", true, C::ManagePlugins);
+}
+
+fn help(m: &mut Menu<'_, '_>) {
+    m.action("Find a Command…", A::FindCommand, true, C::FindCommand);
+    m.item(
+        "Keyboard Shortcuts…",
         true,
-        Command::ManagePlugins,
+        C::OpenSettings(SettingsTab::Shortcuts),
     );
-}
-
-fn help_menu(ui: &mut egui::Ui, commands: &mut Vec<Command>) {
-    item(
-        ui,
-        commands,
-        "Check for Updates…",
-        "",
-        true,
-        Command::CheckForUpdates,
-    );
-    item(
-        ui,
-        commands,
-        "Discord Rich Presence…",
-        "",
-        true,
-        Command::OpenSettings(SettingsTab::Discord),
-    );
-    ui.separator();
-    item(ui, commands, "Licenses…", "", true, Command::Licenses);
-    item(ui, commands, "About Kagero", "", true, Command::About);
-}
-
-fn item(
-    ui: &mut egui::Ui,
-    commands: &mut Vec<Command>,
-    text: &str,
-    shortcut: &str,
-    enabled: bool,
-    command: Command,
-) {
-    if ui
-        .add_enabled(enabled, Button::new(text).shortcut_text(shortcut))
-        .clicked()
-    {
-        commands.push(command);
-        ui.close_menu();
-    }
-}
-
-/// A menu item with a check mark.
-fn check(
-    ui: &mut egui::Ui,
-    commands: &mut Vec<Command>,
-    text: &str,
-    shortcut: &str,
-    enabled: bool,
-    checked: bool,
-    command: Command,
-) {
-    let button = Button::new(text).shortcut_text(shortcut).selected(checked);
-    if ui.add_enabled(enabled, button).clicked() {
-        commands.push(command);
-        ui.close_menu();
-    }
+    m.line();
+    m.item("Kagero Website", true, C::OpenSite);
+    m.item("Get Palettes…", true, C::OpenPalettesSite);
+    m.item("Documentation", true, C::OpenDocs);
+    m.line();
+    m.item("Check for Updates…", true, C::CheckForUpdates);
+    m.item("Licenses…", true, C::Licenses);
+    m.item("About Kagero", true, C::About);
 }

@@ -110,7 +110,7 @@ cancel flag and progress. Every output size is checked against 16 384 px per sid
   the app is split by job: `files.rs` (new, open, save, PNG and palette files),
   `dialog_flow.rs` (what happens when a dialog is answered), `settings_actions.rs`
   (settings, themes, updates, Discord status) and `background.rs` (plugin commands,
-  autosave). Shortcuts are collected in `ui/shortcuts.rs` from the user's keymap
+  autosave) and `extras.rs` (text, website links, experimental windows). Shortcuts are collected in `ui/shortcuts.rs` from the user's keymap
   (`ui/keymap.rs`: every `Action`, its default key, and the overrides stored in the
   settings) and never steal keys from text fields.
 * `title_bar.rs` — Kagero's own window frame (the system frame is off): menus, title,
@@ -118,6 +118,13 @@ cancel flag and progress. Every output size is checked against 16 384 px per sid
   first frame, which is reliable on Windows with display scaling.
 * `canvas.rs` — view transform in device pixels, partial texture uploads while
   drawing, a frame-texture cache for onion skin and preview, selection drawing.
+* `pointer.rs` — turns mouse, wheel, touchpad, pen and touch events into strokes, view moves
+  and gestures. No drawing, so it is tested on its own.
+* `text_editor.rs` — the box for typing with the Text tool. The pixels come from
+  `core/text.rs`, which reads fonts and renders without anti-aliasing.
+* `finder.rs` — the command search, built from `Action::ALL`, the Settings pages and the
+  plugin commands. `brushes.rs`, `extra_windows.rs` — brush library, preview and reference
+  windows.
 * `timeline.rs` — controls and frame cards with thumbnails cached by frame id and
   revision (a few rebuilt per UI frame); Ctrl/Shift+click selects frames for export.
 * `toolbar.rs` — the tool strip: an exact grid of 32 px buttons, one column, or two

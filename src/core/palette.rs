@@ -106,12 +106,17 @@ pub fn is_builtin_name(name: &str) -> bool {
     builtins().iter().any(|p| p.name == name)
 }
 
+/// Characters that reorder or hide the text around them.
+fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+}
+
 /// Cleans a palette name: trims, removes control characters, limits the length.
 pub fn sanitize_name(name: &str) -> String {
     let cleaned: String = name
         .trim()
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| !c.is_control() && !is_invisible(*c))
         .take(MAX_PALETTE_NAME_CHARS)
         .collect();
     if cleaned.is_empty() {

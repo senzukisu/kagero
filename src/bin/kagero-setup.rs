@@ -189,7 +189,10 @@ fn delete_self_later() {
             return;
         }
         // cmd.exe has its own quoting rules, so the line is passed to it unchanged.
-        let _ = std::process::Command::new("cmd")
+        // The full path, so a "cmd.exe" left in the temp folder is never run instead.
+        let system = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        let cmd = std::path::Path::new(&system).join(r"System32\cmd.exe");
+        let _ = std::process::Command::new(cmd)
             .raw_arg(format!(
                 "/C ping -n 4 127.0.0.1 >nul & del /f /q \"{}\"",
                 me.display()

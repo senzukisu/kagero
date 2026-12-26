@@ -2,7 +2,7 @@
 //!
 //! Click a key to change it, then press the new combination (Esc cancels). A key
 //! already used elsewhere moves to the new action, and the page says where it came
-//! from. ↺ restores one default, *Reset all* restores every default.
+//! from. ↺ restores one default; *Reset Page* in the header restores all of them.
 
 use egui::{Event, Key, RichText};
 
@@ -83,24 +83,17 @@ pub fn show(
 
     let keymap = Keymap::from_overrides(&config.shortcuts);
     ui.horizontal(|ui| {
-        ui.label("Search");
         ui.add(
             egui::TextEdit::singleline(filter)
                 .hint_text("Action or key…")
                 .desired_width(220.0),
         );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add_enabled(!config.shortcuts.is_empty(), egui::Button::new("Reset all"))
-                .on_hover_text("Restore every default shortcut")
-                .clicked()
-            {
-                config.shortcuts.clear();
-                *capturing = None;
-                *note = Some("All shortcuts are back to their defaults.".to_owned());
-                actions.push(SettingsAction::Save);
-            }
-        });
+        if ui
+            .add_enabled(!filter.is_empty(), egui::Button::new("Clear"))
+            .clicked()
+        {
+            filter.clear();
+        }
     });
     if let Some(text) = note {
         ui.add_space(2.0);

@@ -23,8 +23,9 @@ attach `%APPDATA%\KagiStudio\Kagero\kagero.log` to an issue.
 
 <summary>Why can't I draw?</summary>
 
-The active layer is hidden (eye icon), or the animation preview is playing. Show the
-layer, or press <kbd>Enter</kbd> to stop the preview. The status bar says which.
+The active layer is hidden or locked, the animation preview is playing, or there is a
+selection somewhere else: tools paint only inside it. The status bar says which. Press
+<kbd>Esc</kbd> to deselect.
 
 </details>
 
@@ -33,7 +34,7 @@ layer, or press <kbd>Enter</kbd> to stop the preview. The status bar says which.
 <summary>Where is the Export button?</summary>
 
 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> opens the Export dialog; **Export** is at
-its bottom left. On small screens the options scroll, and the button stays visible.
+its bottom right. On small screens the options scroll, and the button stays visible.
 
 </details>
 
@@ -81,8 +82,28 @@ update by hand. See [Install & update](../getting-started/installation.md#update
 
 <summary>The text is too small / I'd like the pixel font.</summary>
 
-The interface uses Windows display scaling. Kagero's own bitmap font can be turned on
-in **Settings → General → Pixel font (experimental)**.
+**Settings → Appearance → Interface size** makes everything larger, up to 200%. Kagero's
+own bitmap font can be turned on in **Settings → Experimental → Pixel font**.
+
+</details>
+
+<details>
+
+<summary>I click a palette on the website and nothing happens.</summary>
+
+Your browser may have blocked the link once; look for "Open Kagero?" near the address bar.
+With a portable copy, turn on **Settings → General → Install palettes from the website**
+first. You can also download the palette as a file and use **Import Palette…**
+
+</details>
+
+<details>
+
+<summary>My pen draws, but pressure does nothing.</summary>
+
+Kagero reads pressure through Windows Ink. Turn on **Windows Ink** in your tablet's own
+settings, and check **Settings → Input → Pen pressure**. At a brush size of 1 px there is
+nothing to make thinner.
 
 </details>
 

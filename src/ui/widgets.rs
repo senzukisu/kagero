@@ -117,3 +117,66 @@ pub fn embers(painter: &egui::Painter, area: Rect) {
         );
     }
 }
+
+/// Kagero's on/off switch.
+pub fn switch(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
+    let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(34.0, 18.0), Sense::click());
+    if resp.clicked() {
+        *value = !*value;
+        resp.mark_changed();
+    }
+    let on = *value;
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, label));
+    let t = ui.ctx().animate_bool_with_time(resp.id, on, 0.12);
+    let track = theme::surface_hover().lerp_to_gamma(theme::accent(), t);
+    ui.painter().rect_filled(rect, 0.0, track);
+    let x = egui::lerp((rect.left() + 9.0)..=(rect.right() - 9.0), t);
+    let knob = Rect::from_center_size(egui::pos2(x, rect.center().y), Vec2::splat(12.0));
+    let color = if on {
+        theme::on_accent()
+    } else {
+        theme::text_primary()
+    };
+    ui.painter().rect_filled(knob, 0.0, color);
+    if resp.has_focus() {
+        outline(ui.painter(), rect.expand(2.0), theme::text_primary());
+    }
+    resp
+}
+
+/// Buttons side by side of which one is chosen. Returns whether the choice changed.
+pub fn segmented<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    choices: &[(T, &str)],
+) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 1.0;
+        // Rows in Settings are laid out from the right.
+        let reversed = ui.layout().prefer_right_to_left();
+        let mut draw = |ui: &mut egui::Ui, (choice, text): &(T, &str)| {
+            let chosen = *value == *choice;
+            let color = if chosen {
+                theme::on_accent()
+            } else {
+                theme::text_primary()
+            };
+            let mut button = egui::Button::new(RichText::new(*text).color(color))
+                .min_size(Vec2::new(44.0, 26.0));
+            if chosen {
+                button = button.fill(theme::accent());
+            }
+            if ui.add(button).clicked() && !chosen {
+                *value = *choice;
+                changed = true;
+            }
+        };
+        if reversed {
+            choices.iter().rev().for_each(|c| draw(ui, c));
+        } else {
+            choices.iter().for_each(|c| draw(ui, c));
+        }
+    });
+    changed
+}

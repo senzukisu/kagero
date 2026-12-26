@@ -7,10 +7,15 @@ use egui::{
 
 use std::collections::HashMap;
 
+use super::pointer::{wheel_input, PointerInput, TouchGesture, WheelState};
+use super::Command;
+use crate::config::{CustomGrid, InputSettings};
 use crate::core::onion_skin::OnionSkin;
+use crate::core::raster::BrushShape;
 use crate::core::selection::{Segment, SelRect, SelectMode, Selection};
-use crate::core::{raster, Document, FrameId};
-use crate::editor::{ColorSlot, Dirty, EditError, Editor, ToolKind};
+use crate::core::text::{Ink, TextImage};
+use crate::core::{raster, Document, FrameId, Rgba};
+use crate::editor::{ColorSlot, Dirty, EditError, Editor, TextDraft, ToolKind};
 use crate::theme;
 
 /// Allowed zoom factors in physical screen pixels per image pixel, so that every image
@@ -20,6 +25,8 @@ pub const ZOOM_LEVELS: [f32; 15] = [
 ];
 /// The pixel grid is drawn only from this zoom level up.
 const GRID_MIN_ZOOM: f32 = 6.0;
+/// The custom grid is hidden while its cells are smaller than this many device pixels.
+const CUSTOM_GRID_MIN_CELL: f32 = 4.0;
 
 /// Pure view transform between screen space and image pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -124,6 +131,10 @@ pub struct CanvasOptions {
     pub reduce_motion: bool,
     /// Experimental: show the image repeated around itself (for seamless tiles).
     pub tiled: bool,
+    pub grid: CustomGrid,
+    pub input: InputSettings,
+    /// Experimental: how strongly strokes are smoothed (0 = off).
+    pub smoothing: u32,
 }
 
 /// Canvas state that is not part of the document.
@@ -151,6 +162,20 @@ pub struct CanvasView {
     panning: bool,
     /// Mouse wheel notches not yet turned into zoom steps (high-resolution wheels).
     wheel_steps: f32,
+    /// Remembers that a touchpad is scrolling.
+    wheel: WheelState,
+    pointer: PointerInput,
+    /// A two- or three-finger gesture in progress.
+    touch_gesture: Option<TouchGesture>,
+    /// A finger tap that acts when it is lifted, in case a second finger follows.
+    pending_tap: Option<Pos2>,
+    /// When the current stroke began, in egui time.
+    stroke_started: f64,
+    /// Where the smoothed brush is, while the pointer pulls it along.
+    pulled: Option<Pos2>,
+    /// Text tool: where the draft was grabbed (pointer pixel, draft position).
+    text_drag: Option<((i32, i32), (i32, i32))>,
+    text_texture: Option<TextTexture>,
     /// Pinch zoom gathered since the last zoom step.
     pinch: f32,
     needs_fit: bool,
@@ -178,6 +203,14 @@ impl CanvasView {
             crop_drag: None,
             panning: false,
             wheel_steps: 0.0,
+            wheel: WheelState::default(),
+            pointer: PointerInput::default(),
+            touch_gesture: None,
+            pending_tap: None,
+            stroke_started: 0.0,
+            pulled: None,
+            text_drag: None,
+            text_texture: None,
             pinch: 1.0,
             needs_fit: true,
             viewport: Rect::NOTHING,
@@ -203,7 +236,36 @@ impl CanvasView {
         self.hover_pixel = None;
         self.stroke_button = None;
         self.select_drag = None;
+        self.lasso = None;
+        self.crop_drag = None;
+        self.text_drag = None;
+        self.text_texture = None;
         self.panning = false;
+    }
+
+    /// Whether a pen that reports its pressure has been used.
+    pub fn pen_seen(&self) -> bool {
+        self.pointer.pen_seen
+    }
+
+    /// Where the image's pixels are on screen, and the area the canvas covers.
+    pub fn view(&self, doc: &Document) -> (ViewTransform, Rect) {
+        let size = Vec2::new(doc.width() as f32, doc.height() as f32);
+        (self.transform(size), self.viewport)
+    }
+
+    /// The image as shown: the active frame while a preview plays, else the edited one.
+    pub fn image_texture(
+        &mut self,
+        ctx: &egui::Context,
+        doc: &Document,
+        playing: bool,
+    ) -> Option<egui::TextureId> {
+        if playing {
+            self.frame_texture(ctx, doc, doc.active_frame_index())
+        } else {
+            self.texture.as_ref().map(TextureHandle::id)
+        }
     }
 
     pub fn center(&mut self) {
@@ -372,12 +434,14 @@ impl CanvasView {
         }
     }
 
-    /// Draws the canvas and handles pointer input. Returns an error to show the user, if any.
+    /// Draws the canvas and handles pointer input. Returns an error to show the user, if
+    /// any; what the app has to do (touch gestures, placing text) goes to `commands`.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         editor: &mut Editor,
         options: CanvasOptions,
+        commands: &mut Vec<Command>,
     ) -> Option<EditError> {
         let ctx = ui.ctx().clone();
         let viewport = ui.available_rect_before_wrap();
@@ -399,18 +463,57 @@ impl CanvasView {
 
         let mut error = None;
         let typing = ctx.wants_keyboard_input();
-        let (space, pointer_pos, wheel, zoom_delta) = ctx.input(|i| {
+        let recent_touchpad = self.wheel;
+        let (space, pointer_pos, now, zoom_delta, fingers) = ctx.input(|i| {
+            self.pointer.update(i);
             (
                 !typing && i.key_down(egui::Key::Space),
                 i.pointer.latest_pos(),
-                wheel_input(&i.events),
+                i.time,
                 i.zoom_delta(),
+                i.multi_touch(),
             )
         });
+        let (wheel, wheel_state) =
+            ctx.input(|i| wheel_input(&i.events, options.input.scroll, recent_touchpad, i.time));
+        self.wheel = wheel_state;
+
+        // ---- two or more fingers: move and zoom the view, or tap to undo
+        if let Some(touch) = &fingers {
+            if self.touch_gesture.is_none() {
+                // The first finger may have begun something before the second landed.
+                self.pending_tap = None;
+                self.drop_drags();
+                if editor.is_stroking() && !editor.is_drawing_polygon() {
+                    if now - self.stroke_started < ACCIDENTAL_STROKE_SECONDS {
+                        editor.cancel_stroke();
+                    } else {
+                        editor.end_stroke();
+                    }
+                }
+                self.stroke_button = None;
+            }
+            let gesture = self
+                .touch_gesture
+                .get_or_insert_with(|| TouchGesture::new(now));
+            gesture.follow(touch.num_touches, touch.translation_delta, zoom_delta);
+            if !gesture.may_be_tap(now) {
+                self.pan += touch.translation_delta;
+            }
+        } else if let Some(gesture) = self.touch_gesture.take() {
+            let command = match gesture.fingers() {
+                2 => Command::Undo,
+                _ => Command::Redo,
+            };
+            if options.input.tap_to_undo && gesture.may_be_tap(now) {
+                commands.push(command);
+            }
+        }
 
         // ---- wheel, touchpad and pinch
-        if let (true, Some(pos)) = (response.hovered(), pointer_pos) {
-            // Two-finger swipe on a touchpad (precise scrolling) moves the view.
+        let anchor = fingers.as_ref().map(|t| t.center_pos).or(pointer_pos);
+        if let (true, Some(pos)) = (response.hovered() || fingers.is_some(), anchor) {
+            // Two-finger swipe on a touchpad moves the view.
             self.pan += wheel.pan;
             // Mouse wheel notches zoom one level each; partial notches add up.
             self.wheel_steps += wheel.lines;
@@ -434,10 +537,12 @@ impl CanvasView {
         }
 
         // ---- panning: middle drag, Space + drag, or the Pan tool
+        let finger_pans = options.input.finger_moves_view && self.pointer.is_finger();
         let pan_gesture = !editor.is_stroking()
+            && fingers.is_none()
             && (response.dragged_by(PointerButton::Middle)
                 || (response.dragged_by(PointerButton::Primary)
-                    && (space || editor.tool == ToolKind::Pan || self.panning)));
+                    && (space || editor.tool == ToolKind::Pan || self.panning || finger_pans)));
         if pan_gesture {
             self.panning = true;
             self.pan += response.drag_delta();
@@ -448,98 +553,106 @@ impl CanvasView {
         let transform = self.transform(size);
 
         // ---- drawing
-        let (pressed, released, down) = ctx.input(|i| {
-            let p = &i.pointer;
-            (
-                [
-                    p.button_pressed(PointerButton::Primary),
-                    p.button_pressed(PointerButton::Secondary),
-                ],
-                [
-                    p.button_released(PointerButton::Primary),
-                    p.button_released(PointerButton::Secondary),
-                ],
-                [
-                    p.button_down(PointerButton::Primary),
-                    p.button_down(PointerButton::Secondary),
-                ],
-            )
+        let down = ctx.input(|i| {
+            [
+                i.pointer.button_down(PointerButton::Primary),
+                i.pointer.button_down(PointerButton::Secondary),
+            ]
         });
-        if options.playing
-            && response.hovered()
-            && !space
-            && editor.tool != ToolKind::Pan
-            && (pressed[0] || pressed[1])
-        {
+        let released = self.pointer.released;
+        // Whether the pointer may start something on the canvas in this frame.
+        let free = !space && !self.panning && !finger_pans && fingers.is_none();
+        let mut press = self
+            .pointer
+            .press
+            .filter(|_| response.hovered() && free && editor.tool != ToolKind::Pan);
+        if options.playing && press.is_some() {
             error = Some(EditError::ReadOnly);
+            press = None;
         }
-        let can_start = response.hovered()
-            && !options.playing
-            && !space
-            && !self.panning
-            && editor.tool != ToolKind::Pan
-            && !editor.tool.selects()
-            && editor.tool != ToolKind::Polygon
-            && self.stroke_button.is_none()
-            && !editor.is_stroking();
-        if can_start {
-            if let Some(pos) = pointer_pos {
-                let start = if pressed[0] {
-                    Some((PointerButton::Primary, ColorSlot::Primary))
-                } else if pressed[1] {
-                    Some((PointerButton::Secondary, ColorSlot::Secondary))
-                } else {
-                    None
-                };
-                if let Some((button, slot)) = start {
-                    let px = transform.screen_to_pixel(pos);
-                    match editor.begin_stroke(px, slot) {
-                        Ok(()) => {
-                            if editor.is_stroking() {
-                                self.stroke_button = Some(button);
-                            }
+        // Tools that act at once wait until the finger is lifted: it may be the first
+        // finger of a gesture.
+        if let Some((pos, PointerButton::Primary)) = press {
+            if self.pointer.is_finger() && acts_at_once(editor.tool) {
+                self.pending_tap = Some(pos);
+                press = None;
+            }
+        }
+        if released[0] {
+            if let Some(pos) = self.pending_tap.take().filter(|_| free) {
+                press = Some((pos, PointerButton::Primary));
+            }
+        }
+        let primary_press = press
+            .filter(|(_, button)| *button == PointerButton::Primary)
+            .map(|(pos, _)| pos);
+        let paints = (editor.tool.edits_pixels() && editor.tool != ToolKind::Polygon)
+            || editor.tool == ToolKind::Eyedropper;
+        if paints && self.stroke_button.is_none() && !editor.is_stroking() {
+            if let Some((pos, button)) = press {
+                editor.pressure = self.pointer.press_force;
+                match editor.begin_stroke(transform.screen_to_pixel(pos), slot_of(button)) {
+                    Ok(()) => {
+                        if editor.is_stroking() {
+                            let smooth = options.smoothing > 0
+                                && matches!(editor.tool, ToolKind::Pencil | ToolKind::Eraser);
+                            self.pulled = smooth.then_some(pos);
+                            self.stroke_button = Some(button);
+                            self.stroke_started = now;
                         }
-                        Err(e) => error = Some(e),
                     }
+                    Err(e) => error = Some(e),
                 }
             }
         }
         if let Some(button) = self.stroke_button {
             let idx = usize::from(button == PointerButton::Secondary);
-            if let Some(pos) = pointer_pos {
-                editor.update_stroke(transform.screen_to_pixel(pos));
+            // Every position since the last frame, so fast strokes keep their shape.
+            let string = options.smoothing as f32 * SMOOTHING_POINTS;
+            for &(pos, force) in &self.pointer.moves {
+                editor.pressure = force;
+                let at = match &mut self.pulled {
+                    Some(brush) => {
+                        *brush = pull(*brush, pos, string);
+                        *brush
+                    }
+                    None => pos,
+                };
+                editor.update_stroke(transform.screen_to_pixel(at));
             }
             if released[idx] || !down[idx] {
+                // A smoothed stroke still ends where the pointer was lifted.
+                if let (Some(_), Some(last)) = (self.pulled, self.pointer.moves.last()) {
+                    editor.update_stroke(transform.screen_to_pixel(last.0));
+                }
                 editor.end_stroke();
                 self.stroke_button = None;
+                self.pulled = None;
+            } else if let (Some(pos), None) = (pointer_pos, self.pulled) {
+                editor.update_stroke(transform.screen_to_pixel(pos));
             }
         } else if editor.is_stroking() && !editor.is_drawing_polygon() {
             // A stroke without a button (e.g. focus lost) must not stay open.
             editor.end_stroke();
         }
         // ---- polygon: clicks add corners, the cursor previews the next side
-        if editor.tool == ToolKind::Polygon && !options.playing && !space && !self.panning {
-            if let (true, Some(pos)) = (response.hovered(), pointer_pos) {
-                let p = transform.screen_to_pixel(pos);
-                let slot = if pressed[0] {
-                    Some(ColorSlot::Primary)
-                } else if pressed[1] {
-                    Some(ColorSlot::Secondary)
-                } else {
-                    None
-                };
-                if let Some(slot) = slot {
-                    if let Err(e) = editor.polygon_click(p, slot) {
-                        error = Some(e);
-                    }
-                } else if editor.is_drawing_polygon() {
-                    editor.update_stroke(p);
+        if editor.tool == ToolKind::Polygon && !options.playing {
+            if let Some((pos, button)) = press {
+                if let Err(e) =
+                    editor.polygon_click(transform.screen_to_pixel(pos), slot_of(button))
+                {
+                    error = Some(e);
                 }
+            } else if let (true, Some(pos)) = (
+                editor.is_drawing_polygon() && response.hovered() && free,
+                pointer_pos,
+            ) {
+                editor.update_stroke(transform.screen_to_pixel(pos));
             }
         } else if editor.is_drawing_polygon() {
             editor.end_stroke();
         }
-        // ---- rectangle selection
+        // ---- selection tools
         let (ctrl, shift, alt, escape) = ctx.input(|i| {
             (
                 i.modifiers.command,
@@ -549,115 +662,144 @@ impl CanvasView {
             )
         });
         let mode = SelectMode::with_modifiers(editor.settings.select_mode, shift, alt);
-        if editor.tool != ToolKind::Select || options.playing || escape {
+        if !editor.tool.selects() || options.playing || escape {
             self.select_drag = None;
+            self.lasso = None;
         } else {
-            if self.select_drag.is_none()
-                && response.hovered()
-                && !space
-                && !self.panning
-                && pressed[0]
-            {
-                if let Some(pos) = pointer_pos {
-                    let p = transform.screen_to_pixel(pos);
-                    let inside = mode == SelectMode::Replace
-                        && editor
-                            .selection_shape()
-                            .is_some_and(|s| s.contains(p.0, p.1));
-                    self.select_drag = Some(if inside && ctrl {
-                        SelectDrag::Outline { start: p }
-                    } else if inside {
-                        let ghost = editor.selection_block().map(|b| {
-                            let img = ColorImage::from_rgba_unmultiplied(
-                                [b.w as usize, b.h as usize],
-                                &b.data,
-                            );
-                            ctx.load_texture("kagero-selection-ghost", img, TextureOptions::NEAREST)
-                        });
-                        SelectDrag::Move { start: p, ghost }
-                    } else {
-                        SelectDrag::New { start: p, mode }
+            if let (Some(pos), None, None) = (primary_press, &self.select_drag, &self.lasso) {
+                let p = transform.screen_to_pixel(pos);
+                let inside = mode == SelectMode::Replace
+                    && editor
+                        .selection_shape()
+                        .is_some_and(|s| s.contains(p.0, p.1));
+                if inside && ctrl {
+                    self.select_drag = Some(SelectDrag::Outline { start: p });
+                } else if inside {
+                    let ghost = editor.selection_block().map(|b| {
+                        let img = ColorImage::from_rgba_unmultiplied(
+                            [b.w as usize, b.h as usize],
+                            &b.data,
+                        );
+                        ctx.load_texture("kagero-selection-ghost", img, TextureOptions::NEAREST)
                     });
-                }
-            }
-            if let Some(drag) = &self.select_drag {
-                if released[0] || !down[0] {
-                    let start = drag.start();
-                    let cur = pointer_pos.map_or(start, |p| transform.screen_to_pixel(p));
-                    let (dx, dy) = (cur.0 - start.0, cur.1 - start.1);
-                    match drag {
-                        SelectDrag::New {
-                            mode: SelectMode::Replace,
-                            ..
-                        } if cur == start => editor.deselect(),
-                        SelectDrag::New { mode, .. } => editor.select(
-                            Some(Selection::from(SelRect::from_corners(start, cur))),
-                            *mode,
-                        ),
-                        SelectDrag::Move { .. } => {
-                            if let Err(e) = editor.move_selection(dx, dy) {
+                    self.select_drag = Some(SelectDrag::Move { start: p, ghost });
+                } else {
+                    match editor.tool {
+                        ToolKind::Lasso => self.lasso = Some((vec![p], mode)),
+                        ToolKind::MagicWand => {
+                            if let Err(e) = editor.magic_wand(p, mode) {
                                 error = Some(e);
                             }
                         }
-                        SelectDrag::Outline { .. } => editor.move_selection_outline(dx, dy),
+                        _ => self.select_drag = Some(SelectDrag::New { start: p, mode }),
                     }
-                    self.select_drag = None;
                 }
             }
-        }
-        // ---- lasso
-        if editor.tool != ToolKind::Lasso || options.playing || escape {
-            self.lasso = None;
-        } else {
-            let start =
-                self.lasso.is_none() && response.hovered() && !space && !self.panning && pressed[0];
-            if start {
-                if let Some(pos) = pointer_pos {
-                    self.lasso = Some((vec![transform.screen_to_pixel(pos)], mode));
+            let ended = released[0] || !down[0];
+            // Where the pointer was when the button was released.
+            let last = self
+                .pointer
+                .moves
+                .last()
+                .map(|m| m.0)
+                .filter(|_| released[0])
+                .or(pointer_pos);
+            if let Some(drag) = self.select_drag.take_if(|_| ended) {
+                let start = drag.start();
+                let cur = last.map_or(start, |p| transform.screen_to_pixel(p));
+                let (dx, dy) = (cur.0 - start.0, cur.1 - start.1);
+                match drag {
+                    SelectDrag::New {
+                        mode: SelectMode::Replace,
+                        ..
+                    } if cur == start => editor.deselect(),
+                    SelectDrag::New { mode, .. } => editor.select(
+                        Some(Selection::from(SelRect::from_corners(start, cur))),
+                        mode,
+                    ),
+                    // A click inside the selection does what the tool does elsewhere.
+                    SelectDrag::Move { .. } if cur == start => match editor.tool {
+                        ToolKind::Lasso => editor.deselect(),
+                        ToolKind::MagicWand => {
+                            if let Err(e) = editor.magic_wand(start, mode) {
+                                error = Some(e);
+                            }
+                        }
+                        _ => {}
+                    },
+                    SelectDrag::Move { .. } => {
+                        if let Err(e) = editor.move_selection(dx, dy) {
+                            error = Some(e);
+                        }
+                    }
+                    SelectDrag::Outline { .. } => editor.move_selection_outline(dx, dy),
                 }
             }
-            if let Some((points, mode)) = &mut self.lasso {
-                if let Some(pos) = pointer_pos {
+            if let Some((points, _)) = &mut self.lasso {
+                let moves = self.pointer.moves.iter().map(|m| m.0);
+                for pos in moves.chain(pointer_pos.filter(|_| !ended)) {
                     let p = transform.screen_to_pixel(pos);
                     if points.last() != Some(&p) && points.len() < MAX_LASSO_POINTS {
                         points.push(p);
                     }
                 }
-                if released[0] || !down[0] {
-                    if points.len() <= 1 && *mode == SelectMode::Replace {
-                        editor.deselect();
-                    } else {
-                        editor.select_lasso(points, *mode);
-                    }
-                    self.lasso = None;
+            }
+            if let Some((points, mode)) = self.lasso.take_if(|_| ended) {
+                if points.len() <= 1 && mode == SelectMode::Replace {
+                    editor.deselect();
+                } else {
+                    editor.select_lasso(&points, mode);
                 }
             }
         }
-        // ---- magic wand
-        if editor.tool == ToolKind::MagicWand
-            && !options.playing
-            && response.hovered()
-            && !space
-            && !self.panning
-            && pressed[0]
-        {
-            if let Some(pos) = pointer_pos {
-                if let Err(e) = editor.magic_wand(transform.screen_to_pixel(pos), mode) {
-                    error = Some(e);
+        // ---- text: a click starts it, dragging moves it, a click elsewhere places it
+        if editor.tool == ToolKind::Text && !options.playing {
+            if let Some(pos) = primary_press {
+                let p = transform.screen_to_pixel(pos);
+                match &editor.text {
+                    None => {
+                        editor.text = Some(TextDraft {
+                            pos: p,
+                            ..Default::default()
+                        });
+                    }
+                    Some(draft) if draft.image.is_blank() => {
+                        editor.text = Some(TextDraft {
+                            pos: p,
+                            ..draft.clone()
+                        });
+                    }
+                    Some(draft) => {
+                        let grab = draft_rect(&transform, draft).expand(8.0);
+                        if grab.contains(pos) {
+                            self.text_drag = Some((p, draft.pos));
+                        } else {
+                            commands.push(Command::PlaceText);
+                        }
+                    }
                 }
             }
+            if let (Some((from, orig)), Some(draft)) = (self.text_drag, &mut editor.text) {
+                if let Some(pos) = pointer_pos {
+                    let p = transform.screen_to_pixel(pos);
+                    draft.pos = (
+                        orig.0.saturating_add(p.0.saturating_sub(from.0)),
+                        orig.1.saturating_add(p.1.saturating_sub(from.1)),
+                    );
+                }
+            }
+            if released[0] || !down[0] || editor.text.is_none() {
+                self.text_drag = None;
+            }
+        } else {
+            self.text_drag = None;
         }
         // ---- crop frame
         if editor.tool != ToolKind::Crop || options.playing {
             self.crop_drag = None;
         } else {
-            if self.crop_drag.is_none()
-                && response.hovered()
-                && !space
-                && !self.panning
-                && pressed[0]
-            {
-                if let Some(pos) = pointer_pos {
+            if self.crop_drag.is_none() {
+                if let Some(pos) = primary_press {
                     let p = transform.screen_to_pixel(pos);
                     self.crop_drag = Some(match editor.crop_rect {
                         Some(r) => {
@@ -737,6 +879,8 @@ impl CanvasView {
                 CursorIcon::Grabbing
             } else if space || editor.tool == ToolKind::Pan {
                 CursorIcon::Grab
+            } else if self.text_drag.is_some() || self.can_move(editor, &transform, pointer_pos) {
+                CursorIcon::Move
             } else {
                 CursorIcon::Crosshair
             };
@@ -819,8 +963,16 @@ impl CanvasView {
             }
         }
         if self.show_grid && self.zoom >= GRID_MIN_ZOOM {
-            self.paint_grid(&painter, &transform, viewport, w, h);
+            let faint = Color32::from_rgba_unmultiplied(255, 255, 255, 40);
+            self.paint_grid(&painter, &transform, viewport, (w, h), (1, 1), faint);
         }
+        let grid = options.grid;
+        if grid.enabled && grid.width.min(grid.height) as f32 * self.zoom >= CUSTOM_GRID_MIN_CELL {
+            let color = theme::accent().gamma_multiply(0.75);
+            let cell = (grid.width, grid.height);
+            self.paint_grid(&painter, &transform, viewport, (w, h), cell, color);
+        }
+        self.paint_text_draft(&painter, &transform, image_rect, editor);
         self.paint_selection(&painter, &transform, editor, pointer_pos, &options);
         let s = editor.settings;
         if (s.mirror_x || s.mirror_y) && editor.tool.edits_pixels() && editor.tool != ToolKind::Fill
@@ -863,17 +1015,28 @@ impl CanvasView {
         );
         if let Some((x, y)) = self.hover_pixel {
             if editor.tool.edits_pixels() && !space && !self.panning && !options.playing {
-                let size = if editor.tool.uses_brush_size() {
-                    editor.settings.brush_size
-                } else {
-                    1
+                let s = &editor.settings;
+                let custom = editor
+                    .custom_brush
+                    .as_ref()
+                    .filter(|_| s.brush_shape == BrushShape::Custom);
+                let (min, max) = match custom {
+                    _ if !editor.tool.uses_brush_size() => ((x, y), (x + 1, y + 1)),
+                    Some(b) => {
+                        let (bw, bh) = (b.width as i32, b.height as i32);
+                        let min = (x - (bw - 1) / 2, y - (bh - 1) / 2);
+                        (min, (min.0 + bw, min.1 + bh))
+                    }
+                    None => {
+                        let mut min = (i32::MAX, i32::MAX);
+                        let mut max = (i32::MIN, i32::MIN);
+                        for (dx, dy) in raster::brush_offsets(s.brush_size) {
+                            min = (min.0.min(x + dx), min.1.min(y + dy));
+                            max = (max.0.max(x + dx + 1), max.1.max(y + dy + 1));
+                        }
+                        (min, max)
+                    }
                 };
-                let mut min = (i32::MAX, i32::MAX);
-                let mut max = (i32::MIN, i32::MIN);
-                for (dx, dy) in raster::brush_offsets(size) {
-                    min = (min.0.min(x + dx), min.1.min(y + dy));
-                    max = (max.0.max(x + dx + 1), max.1.max(y + dy + 1));
-                }
                 let r = Rect::from_min_max(
                     transform.pixel_to_screen(min.0 as f32, min.1 as f32),
                     transform.pixel_to_screen(max.0 as f32, max.1 as f32),
@@ -886,6 +1049,9 @@ impl CanvasView {
                 );
             }
         }
+        if let (Some(brush), Some(pos), Some(_)) = (self.pulled, pointer_pos, self.stroke_button) {
+            painter.line_segment([brush, pos], Stroke::new(1.0_f32, theme::accent()));
+        }
         self.paint_badges(
             &painter,
             viewport,
@@ -894,6 +1060,112 @@ impl CanvasView {
             !overlays.is_empty(),
         );
         error
+    }
+
+    /// Forgets unfinished drags that have not changed anything yet.
+    fn drop_drags(&mut self) {
+        self.select_drag = None;
+        self.lasso = None;
+        self.crop_drag = None;
+        self.text_drag = None;
+    }
+
+    /// Whether pressing at `pointer` would grab the selected pixels or the text.
+    fn can_move(&self, editor: &Editor, t: &ViewTransform, pointer: Option<Pos2>) -> bool {
+        let Some(pos) = pointer else { return false };
+        if editor.tool == ToolKind::Text {
+            return editor.text.as_ref().is_some_and(|d| {
+                !d.image.is_blank() && draft_rect(t, d).expand(8.0).contains(pos)
+            });
+        }
+        let (x, y) = t.screen_to_pixel(pos);
+        editor.tool.selects()
+            && editor.settings.select_mode == SelectMode::Replace
+            && editor.selection_shape().is_some_and(|s| s.contains(x, y))
+    }
+
+    /// The text being typed, as it will look in the image, in a dashed frame.
+    fn paint_text_draft(
+        &mut self,
+        painter: &egui::Painter,
+        t: &ViewTransform,
+        image: Rect,
+        editor: &Editor,
+    ) {
+        let Some(draft) = &editor.text else {
+            self.text_texture = None;
+            return;
+        };
+        if draft.image.is_blank() {
+            // Where the first letter will go: a line as high as a small letter.
+            let at = t.pixel_to_screen(draft.pos.0 as f32, draft.pos.1 as f32);
+            let height = (8.0 * t.zoom).max(12.0);
+            painter.rect_filled(
+                Rect::from_min_size(at, Vec2::new(2.0, height)),
+                0.0,
+                theme::accent(),
+            );
+            return;
+        }
+        let doc = editor.document();
+        let (ox, oy) = draft.origin();
+        let area = SelRect {
+            x: ox,
+            y: oy,
+            w: draft.image.width as u32,
+            h: draft.image.height as u32,
+        };
+        if let Some(part) = area.clip(doc.width(), doc.height()) {
+            let colors = (editor.primary, editor.secondary);
+            let fresh = self.text_texture.as_ref().is_some_and(|c| {
+                c.part == part
+                    && c.origin == (ox, oy)
+                    && c.colors == colors
+                    && c.image == draft.image
+            });
+            if !fresh {
+                let mut bytes = Vec::with_capacity((part.w * part.h * 4) as usize);
+                for y in 0..part.h as i32 {
+                    for x in 0..part.w as i32 {
+                        let (ix, iy) = (part.x + x - ox, part.y + y - oy);
+                        let color = match draft.image.get(ix as usize, iy as usize) {
+                            Ink::None => Rgba::TRANSPARENT,
+                            Ink::Text => colors.0,
+                            Ink::Outline => colors.1,
+                        };
+                        bytes.extend_from_slice(&color.0);
+                    }
+                }
+                let img =
+                    ColorImage::from_rgba_unmultiplied([part.w as usize, part.h as usize], &bytes);
+                self.text_texture = Some(TextTexture {
+                    image: draft.image.clone(),
+                    part,
+                    origin: (ox, oy),
+                    colors,
+                    texture: painter.ctx().load_texture(
+                        "kagero-text-draft",
+                        img,
+                        TextureOptions::NEAREST,
+                    ),
+                });
+            }
+            if let Some(cache) = &self.text_texture {
+                let rect = Rect::from_min_max(
+                    t.pixel_to_screen(part.x as f32, part.y as f32),
+                    t.pixel_to_screen(part.right() as f32, part.bottom() as f32),
+                );
+                painter
+                    .with_clip_rect(painter.clip_rect().intersect(image))
+                    .image(
+                        cache.texture.id(),
+                        rect,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+            }
+        }
+        paint_marching_ants(painter, draft_rect(t, draft).expand(3.0), 0.0);
     }
 
     /// The selection outline (marching ants) and, while dragging, a live preview.
@@ -1092,13 +1364,15 @@ impl CanvasView {
             Some(ctx.load_texture("kagero-checker", img, TextureOptions::NEAREST_REPEAT));
     }
 
+    /// Grid lines every `cell` pixels.
     fn paint_grid(
         &self,
         painter: &egui::Painter,
         t: &ViewTransform,
         viewport: Rect,
-        w: u32,
-        h: u32,
+        (w, h): (u32, u32),
+        cell: (u32, u32),
+        color: Color32,
     ) {
         let visible = t.image_rect(w, h).intersect(viewport);
         if !visible.is_positive() {
@@ -1106,19 +1380,17 @@ impl CanvasView {
         }
         // One device pixel wide, centered on the device pixel just right of/below each edge.
         let px = 1.0 / self.ppp;
-        let stroke = Stroke::new(px, Color32::from_rgba_unmultiplied(255, 255, 255, 40));
+        let stroke = Stroke::new(px, color);
         let (x0, y0) = t.screen_to_pixel(visible.min);
         let (x1, y1) = t.screen_to_pixel(visible.max);
-        let x_range = x0.max(0)..=(x1 + 1).min(w as i32);
-        let y_range = y0.max(0)..=(y1 + 1).min(h as i32);
-        for x in x_range {
+        for x in grid_lines(x0, x1 + 1, w, cell.0) {
             let sx = t.pixel_to_screen(x as f32, 0.0).x + px / 2.0;
             painter.line_segment(
                 [Pos2::new(sx, visible.min.y), Pos2::new(sx, visible.max.y)],
                 stroke,
             );
         }
-        for y in y_range {
+        for y in grid_lines(y0, y1 + 1, h, cell.1) {
             let sy = t.pixel_to_screen(0.0, y as f32).y + px / 2.0;
             painter.line_segment(
                 [Pos2::new(visible.min.x, sy), Pos2::new(visible.max.x, sy)],
@@ -1128,6 +1400,63 @@ impl CanvasView {
     }
 }
 
+/// The multiples of `cell` between `from` and `to`, inside an image side of `size`.
+fn grid_lines(from: i32, to: i32, size: u32, cell: u32) -> impl Iterator<Item = u32> {
+    let cell = cell.max(1);
+    let first = (from.max(0) as u32).div_ceil(cell) * cell;
+    (first..=to.clamp(0, size as i32) as u32).step_by(cell as usize)
+}
+
+/// The text draft on the GPU, and what it was made from.
+struct TextTexture {
+    image: TextImage,
+    part: SelRect,
+    origin: (i32, i32),
+    colors: (Rgba, Rgba),
+    texture: TextureHandle,
+}
+
+/// Screen rectangle of the rendered draft.
+pub fn draft_rect(t: &ViewTransform, draft: &TextDraft) -> Rect {
+    let (x, y) = draft.origin();
+    Rect::from_min_size(
+        t.pixel_to_screen(x as f32, y as f32),
+        Vec2::new(draft.image.width as f32, draft.image.height as f32) * t.zoom,
+    )
+}
+
+/// How much longer the string of a smoothed brush gets with every level, in points.
+const SMOOTHING_POINTS: f32 = 4.0;
+
+/// Where a brush at `brush` ends up when `to` pulls it on a string of length `string`.
+fn pull(brush: Pos2, to: Pos2, string: f32) -> Pos2 {
+    let rope = to - brush;
+    let length = rope.length();
+    if length <= string {
+        brush
+    } else {
+        brush + rope * ((length - string) / length)
+    }
+}
+
+fn slot_of(button: PointerButton) -> ColorSlot {
+    if button == PointerButton::Secondary {
+        ColorSlot::Secondary
+    } else {
+        ColorSlot::Primary
+    }
+}
+
+/// Tools whose press changes something right away.
+fn acts_at_once(tool: ToolKind) -> bool {
+    matches!(
+        tool,
+        ToolKind::Fill | ToolKind::MagicWand | ToolKind::Polygon | ToolKind::Text
+    )
+}
+
+/// A stroke this young when a second finger lands was not meant as a stroke.
+const ACCIDENTAL_STROKE_SECONDS: f64 = 0.4;
 /// Most points one lasso outline keeps.
 const MAX_LASSO_POINTS: usize = 20_000;
 /// Selection outlines with more edges than this are drawn as their bounds.
@@ -1136,42 +1465,7 @@ const MAX_OUTLINE_SEGMENTS: usize = 60_000;
 /// How much pinching (zoom factor) makes one zoom step.
 const PINCH_STEP: f32 = 1.2;
 
-/// Scrolling this frame, split by device.
-#[derive(Debug, Default, PartialEq)]
-struct WheelInput {
-    /// Mouse wheel notches (line or page units); positive = away from the user.
-    lines: f32,
-    /// Touchpad scrolling in points (precise units), to move the view by.
-    pan: Vec2,
-}
-
-/// Sorts this frame's scroll events: mouse wheels report lines (or pages), touchpads
-/// report exact points. Ctrl/Cmd+scroll is left out: egui turns it into zoom.
-fn wheel_input(events: &[egui::Event]) -> WheelInput {
-    let mut out = WheelInput::default();
-    for event in events {
-        if let egui::Event::MouseWheel {
-            unit,
-            delta,
-            modifiers,
-        } = event
-        {
-            if modifiers.ctrl || modifiers.command {
-                continue;
-            }
-            match unit {
-                egui::MouseWheelUnit::Point => out.pan += *delta,
-                egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
-                    // Shift+wheel scrolls sideways on many mice; zoom either way.
-                    out.lines += if delta.y != 0.0 { delta.y } else { delta.x };
-                }
-            }
-        }
-    }
-    out
-}
-
-/// A selection drag in progress (Select tool).
+/// A selection drag in progress (any selection tool).
 enum SelectDrag {
     /// Dragging out a new rectangle from `start`, combined with the selection by `mode`.
     New { start: (i32, i32), mode: SelectMode },
@@ -1297,27 +1591,25 @@ mod tests {
     }
 
     #[test]
-    fn wheel_and_touchpad_scrolling_are_told_apart() {
-        let wheel = |unit, x: f32, y: f32, ctrl: bool| egui::Event::MouseWheel {
-            unit,
-            delta: Vec2::new(x, y),
-            modifiers: egui::Modifiers {
-                ctrl,
-                ..egui::Modifiers::NONE
-            },
-        };
-        let input = wheel_input(&[
-            wheel(egui::MouseWheelUnit::Line, 0.0, 1.0, false),
-            wheel(egui::MouseWheelUnit::Line, 0.0, 0.5, false),
-            wheel(egui::MouseWheelUnit::Point, 12.0, -30.0, false),
-            wheel(egui::MouseWheelUnit::Point, 1.0, 2.0, false),
-            // Ctrl+scroll is pinch/zoom, handled through egui's zoom factor.
-            wheel(egui::MouseWheelUnit::Line, 0.0, 3.0, true),
-            wheel(egui::MouseWheelUnit::Point, 50.0, 50.0, true),
-        ]);
-        assert_eq!(input.lines, 1.5);
-        assert_eq!(input.pan, Vec2::new(13.0, -28.0));
-        assert_eq!(wheel_input(&[]), WheelInput::default());
+    fn a_smoothed_brush_follows_on_its_string() {
+        let start = Pos2::new(10.0, 10.0);
+        // Shaking within the string doesn't move it.
+        assert_eq!(pull(start, Pos2::new(14.0, 7.0), 8.0), start);
+        let next = pull(start, Pos2::new(30.0, 10.0), 8.0);
+        assert_eq!(next, Pos2::new(22.0, 10.0));
+        assert_eq!(pull(start, Pos2::new(30.0, 5.0), 0.0), Pos2::new(30.0, 5.0));
+    }
+
+    #[test]
+    fn grid_lines_sit_on_cell_edges() {
+        let lines = |from, to, size, cell| grid_lines(from, to, size, cell).collect::<Vec<_>>();
+        assert_eq!(lines(-5, 100, 40, 16), [0, 16, 32]);
+        assert_eq!(lines(0, 64, 64, 16), [0, 16, 32, 48, 64]);
+        // Scrolled: only the visible part, still on multiples of the cell.
+        assert_eq!(lines(17, 50, 64, 16), [32, 48]);
+        assert_eq!(lines(3, 6, 64, 1), [3, 4, 5, 6]);
+        assert_eq!(lines(-9, -2, 64, 8), [0]);
+        assert_eq!(lines(0, 8, 8, 0).len(), 9);
     }
 
     #[test]

@@ -1,19 +1,49 @@
 # Settings
 
-**File → Settings…** or <kbd>Ctrl</kbd>+<kbd>,</kbd>. Pages are grouped in the side menu
-— **App** (General, Shortcuts, Updates), **Integrations** (Discord) and **Labs**
-(Experimental, Plugins, Themes). Changes apply immediately and are saved automatically.
+**File → Settings…** or <kbd>Ctrl</kbd>+<kbd>,</kbd>. Changes apply immediately and are
+saved automatically.
+
+* **Search** at the top finds an option on any page; you can change it right in the results.
+* **Reset Page** puts one page back to its defaults, after a second click. It never touches
+  your palettes, brushes, themes, plugins or recent files.
 
 ## General
 
-<img src="../images/settings-general.png" alt="Settings, General page: workspace and onion skin options">
+<img src="../images/settings-general.png" alt="Settings, General page: panels, autosave and website options">
 
-* Show the timeline (<kbd>F7</kbd>) and the colors & layers panel (<kbd>F8</kbd>)
-* Pixel grid when zoomed in (<kbd>Ctrl</kbd>+<kbd>G</kbd>)
-* **Reduce motion** — turns off the pulsing preview badge and eased transitions
-* **Autosave & recovery**: see [Autosave and recovery](#autosave-and-recovery) below.
-* **Onion skin** — show neighbor frames (<kbd>O</kbd>), previous (warm) and/or next
-  (cool), opacity 5–90 %
+* Show the **timeline** and the **colors and layers** panel.
+* **Autosave**: see [Autosave and recovery](#autosave-and-recovery) below.
+* **Install palettes from the website**: whether this copy of Kagero opens
+  [palette links](../draw/palettes.md#palettes-from-the-website). The installer turns it on.
+
+## Appearance
+
+<img src="../images/settings-appearance.png" alt="Settings, Appearance page: interface size, reduce motion and theme cards">
+
+* **Interface size**: 100% to 200%, on top of the Windows display scale. The canvas stays
+  sharp.
+* **Reduce motion**: no moving selection outline, pulsing badge or eased transitions.
+* **Themes**: see [Themes](themes.md).
+
+## Drawing
+
+<img src="../images/settings-drawing.png" alt="Settings, Drawing page: pixel grid, custom grid, pixel-perfect strokes and onion skin">
+
+* **Pixel grid** and **Custom grid** with a cell size of 2 to 512 px. Grids are never
+  exported.
+* **Pixel-perfect strokes** for 1 px lines.
+* **Onion skin**: previous and next frame, opacity 5–90%.
+
+## Input
+
+<img src="../images/settings-input.png" alt="Settings, Input page: scrolling, pen pressure and touchscreen options">
+
+* **Scrolling over the canvas**: *Automatic* zooms with a mouse wheel and moves the view with
+  a touchpad. If your device is mistaken for the other kind, choose what scrolling should do.
+  Pinching and <kbd>Ctrl</kbd>+wheel always zoom.
+* **Pen pressure changes the brush size.**
+* **One finger moves the view**: only the pen and the mouse draw.
+* **Tap to undo**: two fingers undo, three redo.
 
 ## Shortcuts
 
@@ -25,25 +55,27 @@ See [Changing shortcuts](#changing-shortcuts) below.
 
 <img src="../images/settings-updates.png" alt="Settings, Updates page">
 
-* Current version and build type, **Check for Updates**, download with progress,
-  **Install and Restart**
-* Check at startup and periodically (6/12/24/72 hours)
-* Include prereleases (betas), notify me when an update is found
-* **Restore Previous Version** after an update
-
-How updating works: [Install & update](../getting-started/installation.md#update).
-
-## Discord
-
-<img src="../images/settings-discord.png" alt="Settings, Discord page: Rich Presence connection and privacy options">
-
-See [Discord Rich Presence](#discord-rich-presence) below.
+Check, download and install new versions, choose how often Kagero looks for them, or go back
+to the previous one. How it works: [Install & update](../getting-started/installation.md#update).
 
 ## Experimental
 
-<img src="../images/settings-experimental.png" alt="Settings, Experimental page: pixel font, pixel-perfect pencil and tiled view">
+<img src="../images/settings-experimental.png" alt="Settings, Experimental page: pixel font, smooth strokes, tiled view, preview window and reference image">
 
 See [Experimental features](#experimental-features) below.
+
+## Plugins
+
+<img src="../images/settings-plugins.png" alt="Settings, Plugins page: the safety note, the list of installed plugins and the buttons to manage them">
+
+Plugins add commands written in Lua. They run in a sandbox and start turned off. See
+[Plugins](../plugins/README.md).
+
+## Discord
+
+<img src="../images/settings-discord.png" alt="Settings, Discord page: connection and privacy options">
+
+See [Discord Rich Presence](#discord-rich-presence) below.
 
 ## Changing shortcuts
 
@@ -55,7 +87,7 @@ Every shortcut can be changed in **Settings → Shortcuts**.
 
 * If the key already belongs to another action, it moves to the new one and the page
   says which action lost it.
-* **↺** restores one default, **×** removes a key, **Reset all** restores every default.
+* **↺** restores one default, **×** removes a key, **Reset Page** restores every default.
 * **Search** filters by action name or key.
 * Menus and tooltips always show your current keys.
 
@@ -67,14 +99,17 @@ the defaults are stored.
 
 ## Experimental features
 
-These features are switched on only in **Settings → Experimental**. They're still being
-tested and may change in a later version; your projects are never affected.
+These features are switched on only in **Settings → Experimental**. All of them
+start turned off. They're still being tested and may change in a later version; your projects
+are never affected.
 
 | Feature | What it does |
 |---------|--------------|
 | **Pixel font** | Kagero Pixel, Kagero's own bitmap font, for the whole interface — always drawn on whole screen pixels. |
-| **Pixel-perfect pencil** | 1 px Pencil and Eraser strokes skip the doubled pixel in "L" corners, so freehand lines stay one pixel thin. |
+| **Smooth strokes** (0–10) | The Pencil and the Eraser follow the pointer as if pulled on a short string. The higher the number, the longer the string and the calmer the line. |
 | **Tiled view** | Shows the image repeated around itself, dimmed, to check seamless tiles and patterns. View only — the copies are never drawn on or exported. |
+| **Preview window** | A small window with the image at 1× to 8×, so you see the sprite at its real size while you work zoomed in. It plays along with the animation preview. |
+| **Reference image** | A window with any picture (PNG, JPEG, WebP or GIF) beside your canvas. Click the picture to pick a color. It isn't saved in the project. |
 
 <img src="../images/tiled-view.png" alt="Tiled view: the sprite in the middle with dimmed copies repeated around it">
 
@@ -100,21 +135,6 @@ You can change the interval (1–60 minutes) or turn autosave off in Settings �
 
 Autosave lowers the risk of losing work, but it can't promise recovery after every
 possible failure, so keep saving your projects.
-
-## Plugins and themes
-
-* **Plugins** add commands written in Lua to the **Plugins** menu. They run in a
-  sandbox and start turned off. See [Plugins](../plugins/README.md).
-* **Themes** change Kagero's colors: four built-in themes, live preview, and your own
-  themes as files. See [Themes](themes.md).
-
-### Plugins
-
-<img src="../images/settings-plugins.png" alt="Settings, Plugins page: the safety note, the list of installed plugins and the buttons to manage them" width="560">
-
-### Themes
-
-<img src="../images/settings-themes.png" alt="Settings, Themes page: theme cards with color strips and Preview and Export buttons" width="560">
 
 ## Discord Rich Presence
 
@@ -151,9 +171,9 @@ and **Connect / Retry** / **Disconnect** with a live connection status.
 ## Where settings are stored
 
 `%APPDATA%\KagiStudio\Kagero\config.json` — recent files, palettes, layout, onion skin,
-preview timing, export, shortcuts, experimental, autosave, theme, enabled plugins,
-update and Discord preferences. Deleting it resets everything; a damaged file is ignored
-and replaced with defaults.
+preview timing, export, shortcuts, brushes, input, experimental, autosave, theme, enabled
+plugins, update and Discord preferences. Deleting it resets everything. If the file is
+damaged, Kagero starts with defaults and keeps the old one as `config.json.bad`.
 
-Next to it are the `recovery`, `themes` and `plugins` folders. Uninstalling Kagero keeps
+Next to it are the `recovery`, `themes`, `plugins` and `fonts` folders. Uninstalling Kagero keeps
 all of them.

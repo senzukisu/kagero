@@ -20,7 +20,7 @@ with building and publishing releases.
 Every change — written by hand or with help — goes through the same checks:
 
 * `cargo fmt --check` and `cargo clippy --all-targets`
-* the automated test suite (nearly 300 tests covering drawing, selection, layers, animation,
+* the automated test suite (more than 300 tests covering drawing, selection, layers, animation,
   export, the project format, autosave, plugins, themes, the installer, the updater and
   the Discord integration)
 * manual testing of the app before a release

@@ -21,8 +21,6 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use sha2::{Digest, Sha256};
-
 use super::update_installer::{
     check_writable, extract_package, install_files, InstallError, APP_EXE, BACKUP_DIR, UPDATER_EXE,
 };
@@ -98,22 +96,24 @@ pub fn unpack_installer(installer: &Path, stub_out: &Path, zip_out: &Path) -> Re
     Ok(())
 }
 
-/// Checks the files in `dir` against its SHA256SUMS.txt, if there is one.
-pub fn verify_sums(dir: &Path) -> Result<(), String> {
-    let Ok(text) = fs::read_to_string(dir.join(SUMS_FILE)) else {
-        return Ok(());
-    };
+/// Checks the package files `names` in `dir` against its SHA256SUMS.txt. Every file must
+/// be listed there.
+pub fn verify_sums(dir: &Path, names: &[String]) -> Result<(), String> {
+    let text = fs::read_to_string(dir.join(SUMS_FILE))
+        .map_err(|_| format!("{SUMS_FILE} is missing from the package"))?;
+    let mut sums = std::collections::HashMap::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let (hash, name) = line
             .split_once("  ")
             .ok_or_else(|| format!("{SUMS_FILE} has an unreadable line"))?;
-        let bytes =
-            fs::read(dir.join(name.trim())).map_err(|_| format!("\"{name}\" is missing"))?;
-        let actual: String = Sha256::digest(&bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        if !actual.eq_ignore_ascii_case(hash.trim()) {
+        sums.insert(name.trim(), hash.trim());
+    }
+    for name in names.iter().filter(|n| *n != SUMS_FILE) {
+        let expected = sums
+            .get(name.as_str())
+            .ok_or_else(|| format!("\"{name}\" has no checksum"))?;
+        let bytes = fs::read(dir.join(name)).map_err(|_| format!("\"{name}\" is missing"))?;
+        if !crate::services::updater::sha256_hex(&bytes).eq_ignore_ascii_case(expected) {
             return Err(format!("\"{name}\" is damaged (checksum mismatch)"));
         }
     }
@@ -227,7 +227,7 @@ pub fn install(
     // Settings would offer to "restore" one (which would remove Kagero instead).
     let fresh = !dir.join(APP_EXE).exists();
     let result = (|| {
-        verify_sums(&staging)?;
+        verify_sums(&staging, &names)?;
         install_files(
             &staging,
             dir,
@@ -280,6 +280,11 @@ pub fn install(
                 .warnings
                 .push(format!("Not added to Apps & features: {e}")),
         }
+        if let Err(e) = register_links(dir) {
+            report
+                .warnings
+                .push(format!("Palette links from the website won't open: {e}"));
+        }
     }
     Ok(report)
 }
@@ -313,10 +318,7 @@ pub fn registry_values(dir: &Path, version: &str) -> Vec<(&'static str, String)>
             "UninstallString",
             format!("\"{}\"", dir.join(UNINSTALL_EXE).display()),
         ),
-        (
-            "URLInfoAbout",
-            "https://github.com/senzukisu/kagero".to_owned(),
-        ),
+        ("URLInfoAbout", crate::release::SITE_URL.to_owned()),
     ]
 }
 
@@ -344,6 +346,64 @@ fn register(dir: &Path, version: &str) -> Result<(), String> {
 
 #[cfg(not(windows))]
 fn register(_dir: &Path, _version: &str) -> Result<(), String> {
+    Ok(())
+}
+
+/// Where Windows keeps the program for `kagero://` links, under HKCU.
+const LINKS_KEY: &str = r"Software\Classes\kagero";
+
+/// The command Windows runs for a link: one quoted argument.
+pub fn link_command(dir: &Path) -> String {
+    format!("\"{}\" \"%1\"", dir.join(APP_EXE).display())
+}
+
+/// Makes the Kagero in `dir` open `kagero://` links from the website.
+#[cfg(windows)]
+pub fn register_links(dir: &Path) -> Result<(), String> {
+    let text = |e: std::io::Error| e.to_string();
+    let root = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let (key, _) = root.create_subkey(LINKS_KEY).map_err(text)?;
+    key.set_value("", &"URL:Kagero").map_err(text)?;
+    key.set_value("URL Protocol", &"").map_err(text)?;
+    let (icon, _) = key.create_subkey("DefaultIcon").map_err(text)?;
+    icon.set_value("", &format!("{},0", dir.join(APP_EXE).display()))
+        .map_err(text)?;
+    let (command, _) = key.create_subkey(r"shell\open\command").map_err(text)?;
+    command.set_value("", &link_command(dir)).map_err(text)
+}
+
+#[cfg(not(windows))]
+pub fn register_links(_dir: &Path) -> Result<(), String> {
+    Err("links are only available on Windows".into())
+}
+
+/// Whether the Kagero in `dir` opens `kagero://` links.
+#[cfg(windows)]
+pub fn opens_links(dir: &Path) -> bool {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(format!(r"{LINKS_KEY}\shell\open\command"))
+        .and_then(|k| k.get_value::<String, _>(""))
+        .is_ok_and(|c| c.eq_ignore_ascii_case(&link_command(dir)))
+}
+
+#[cfg(not(windows))]
+pub fn opens_links(_dir: &Path) -> bool {
+    false
+}
+
+/// Removes the registration, but only the one of the Kagero in `dir`.
+#[cfg(windows)]
+pub fn unregister_links(dir: &Path) -> Result<(), String> {
+    if !opens_links(dir) {
+        return Ok(());
+    }
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .delete_subkey_all(LINKS_KEY)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(windows))]
+pub fn unregister_links(_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
@@ -448,6 +508,9 @@ pub fn refresh_registration(running_dir: &Path, version: &str) {
         let current: String = key.get_value("DisplayVersion").unwrap_or_default();
         if current != version {
             let _ = key.set_value("DisplayVersion", &version.to_owned());
+            // Versions before 0.5 did not open links. Only once per update, so turning
+            // links off in Settings lasts.
+            let _ = register_links(running_dir);
         }
     }
 }
@@ -516,6 +579,9 @@ pub fn uninstall(dir: &Path, shell: &ShellPaths, unregister_entry: bool) -> Resu
         }
     }
     if unregister_entry {
+        if let Err(e) = unregister_links(dir) {
+            report.warnings.push(format!("Links not removed: {e}"));
+        }
         match unregister(dir) {
             Ok(()) => report
                 .steps

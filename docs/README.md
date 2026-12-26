@@ -5,7 +5,8 @@
 <h1 align="center">Kagero documentation</h1>
 
 <p align="center">
-  <b>Kagero 0.4.5 Beta</b> · Windows 10/11 ·
+  <b>Kagero 0.5.0 Beta</b> · Windows 10/11 ·
+  <a href="https://senzukisu.github.io/kagero/">Website</a> ·
   <a href="https://github.com/senzukisu/kagero/releases/latest">Download</a> ·
   <a href="about/changelog.md">What's new</a> ·
   <a href="about/roadmap.md">Roadmap</a>
@@ -14,7 +15,7 @@
 **Kagero 陽炎** ("heat haze") is a small, fast desktop editor for pixel art and
 frame-by-frame animation. Draw on a pixel-exact canvas, animate with a timeline and
 onion skin, and export images, animations and sprite sheets for your game. It runs
-offline and needs no account. [Watch the video](https://github.com/senzukisu/kagero/releases/download/v0.4.5/kagero-promo.mp4) (39 seconds).
+offline and needs no account. [Watch the video](https://github.com/senzukisu/kagero/releases/download/v0.5.0/kagero-promo.mp4) (45 seconds).
 
 ![Kagero editing frame 4 of an 8-frame animation, with onion skin showing the neighbor frames](images/screenshot-onion-skin.png)
 
@@ -36,9 +37,9 @@ canvas to a GIF, in about ten minutes.
 
 | Page | What's inside |
 |------|---------------|
-| [Tools & canvas](draw/drawing-tools.md) | The tools, brushes, symmetry, dithering, fill options and moving around the canvas. |
+| [Tools & canvas](draw/drawing-tools.md) | The tools, text, brushes, symmetry, dithering, pen and touch, and moving around the canvas. |
 | [Selection & transforms](draw/selection.md) | Rectangle, lasso and magic-wand selections; add, subtract and invert; move, copy, flip and rotate. |
-| [Colors & palettes](draw/palettes.md) | Primary and secondary colors, HEX/RGBA entry, palettes, palette files and Convert to Palette. |
+| [Colors & palettes](draw/palettes.md) | Primary and secondary colors, HEX/RGBA entry, palettes from the website, palette files and Convert to Palette. |
 | [Layers](draw/layers.md) | Opacity and locks, duplicate and merge, canvas size and crop. |
 
 ### Animate
@@ -61,7 +62,7 @@ canvas to a GIF, in about ten minutes.
 | Page | What's inside |
 |------|---------------|
 | [Keyboard shortcuts](reference/keyboard-shortcuts.md) | Every shortcut in one place. |
-| [Settings](reference/settings.md) | General and autosave, Shortcuts, Updates, Discord, Experimental, Plugins and Themes. |
+| [Settings](reference/settings.md) | Every page of the Settings window, autosave, experimental features and Discord. |
 | [Themes](reference/themes.md) | The built-in themes and how to make your own. |
 | [Plugins](plugins/README.md) | Installing plugins, the ready-made ones, and writing your own in Lua. |
 | [FAQ & troubleshooting](reference/faq.md) | Common questions and fixes. |
@@ -75,14 +76,14 @@ canvas to a GIF, in about ten minutes.
 | [Sprite sheet metadata](developers/metadata-format.md) | The JSON written next to sprite sheets: Kagero JSON v1 and JSON Hash. |
 | [Services](developers/services.md) | The updater, the install helper and Discord Rich Presence. |
 | [UI design](developers/ui-design.md) | The Kagero Ember style: palette, pixel style, icons, fonts and layout. |
-| [Plan for 0.5](developers/plan-0.5.md) | The next version, step by step: what changes in the code and when it's done. |
+| [Plan for 0.6](developers/plan-0.6.md) | The next version, step by step: what changes in the code and when it's done. |
 | [Contributing](developers/contributing.md) | Building, tests, benchmarks, rules and publishing a release. |
 
 ### About
 
 | Page | What's inside |
 |------|---------------|
-| [Roadmap](about/roadmap.md) | The plan up to 1.0, what each version is for, and what's done. |
+| [Roadmap](about/roadmap.md) | The plan up to 1.0, ideas for later, and what's done. |
 | [Changelog](about/changelog.md) | What changed in each version. |
 | [How Kagero is made](about/ai-assistance.md) | An honest note on how Kagero is developed. |
 | [License](about/license.md) | The MIT License and third-party components. |

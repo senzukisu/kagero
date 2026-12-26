@@ -12,6 +12,7 @@ pub mod core;
 pub mod editor;
 pub mod export;
 pub mod file_io;
+pub mod fonts;
 pub mod integrations;
 pub mod plugins;
 pub mod release;

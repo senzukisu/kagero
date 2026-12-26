@@ -6,6 +6,7 @@
 mod history;
 mod paint_ops;
 mod selection_ops;
+mod text_ops;
 mod tools;
 
 use std::path::{Path, PathBuf};
@@ -13,6 +14,7 @@ use std::path::{Path, PathBuf};
 pub use history::{Applied, Change, Dirty, History, PixelChange, PixelRun};
 pub use paint_ops::{CustomBrush, PaletteScope, MAX_BRUSH_SIDE};
 pub use selection_ops::{Clipboard, Transform};
+pub use text_ops::TextDraft;
 pub use tools::{SampleSource, ToolKind, ToolSettings, BRUSH_SIZE_RANGE};
 
 use crate::core::animation::clamp_duration;
@@ -64,6 +66,10 @@ struct Stroke {
     trail: Vec<(i32, i32)>,
     /// Polygon: the corners clicked so far.
     corners: Vec<(i32, i32)>,
+    /// The selection when the stroke began: nothing outside it is painted.
+    clip: Option<crate::core::selection::Selection>,
+    /// The stroke reached image pixels that the selection protects.
+    blocked: bool,
 }
 
 /// An open document with its editing state.
@@ -89,6 +95,13 @@ pub struct Editor {
     used_color: Option<Rgba>,
     /// Brush tip made from a selection (Edit → Use Selection as Brush).
     pub custom_brush: Option<CustomBrush>,
+    /// A stroke or fill did nothing because it was outside the selection.
+    missed_selection: bool,
+    /// Pen pressure (0–1) of the current Pencil or Eraser stroke, if the pen reports it.
+    pub pressure: Option<f32>,
+    /// Text being typed with the Text tool, not yet part of the image.
+    pub text: Option<TextDraft>,
+    pub text_style: crate::core::text::TextStyle,
 }
 
 impl Editor {
@@ -111,6 +124,10 @@ impl Editor {
             clipboard: None,
             used_color: None,
             custom_brush: None,
+            missed_selection: false,
+            pressure: None,
+            text: None,
+            text_style: Default::default(),
         }
     }
 
@@ -181,6 +198,12 @@ impl Editor {
         self.used_color.take()
     }
 
+    /// Whether the last stroke or fill changed nothing because it was outside the
+    /// selection, once. (A forgotten selection makes the pencil look broken.)
+    pub fn take_missed_selection(&mut self) -> bool {
+        std::mem::take(&mut self.missed_selection)
+    }
+
     pub fn swap_colors(&mut self) {
         std::mem::swap(&mut self.primary, &mut self.secondary);
     }
@@ -211,11 +234,12 @@ impl Editor {
             return Err(EditError::ReadOnly);
         }
         match self.tool {
-            // Pan, the selection tools and Crop are handled by the canvas.
+            // Pan, the selection tools, Text and Crop are handled by the canvas.
             ToolKind::Pan
             | ToolKind::Select
             | ToolKind::Lasso
             | ToolKind::MagicWand
+            | ToolKind::Text
             | ToolKind::Crop => Ok(()),
             ToolKind::Eyedropper => {
                 if let Some(c) = self.sample(pos) {
@@ -256,6 +280,8 @@ impl Editor {
                     before: Default::default(),
                     trail: Vec::new(),
                     corners: vec![pos],
+                    clip: self.doc.selection_shape().cloned(),
+                    blocked: false,
                 });
                 self.update_stroke(pos);
                 Ok(())
@@ -355,6 +381,7 @@ impl Editor {
             })
             .collect();
         if changes.is_empty() {
+            self.missed_selection |= stroke.blocked && stroke.before.is_empty();
             return;
         }
         changes.sort_unstable_by_key(|c| c.index);
@@ -374,7 +401,7 @@ impl Editor {
 
     /// The pixels of the brush tip around the cursor (shape and size from the settings).
     pub fn brush_tip(&self) -> Vec<(i32, i32)> {
-        let size = self.settings.brush_size;
+        let size = self.pressed_size();
         match self.settings.brush_shape {
             raster::BrushShape::Square => raster::brush_offsets(size).collect(),
             raster::BrushShape::Circle => raster::circle_offsets(size),
@@ -382,6 +409,17 @@ impl Editor {
                 Some(b) => b.offsets.clone(),
                 None => raster::brush_offsets(size).collect(),
             },
+        }
+    }
+
+    /// The brush size, reduced by a light pen.
+    fn pressed_size(&self) -> u32 {
+        let size = self.settings.brush_size;
+        match self.pressure {
+            Some(p) if self.settings.pen_pressure && p.is_finite() => {
+                ((size as f32 * p.clamp(0.0, 1.0)).ceil() as u32).clamp(1, size.max(1))
+            }
+            _ => size,
         }
     }
 
@@ -430,6 +468,10 @@ impl Editor {
             let Some(index) = cel.index_of(px, py) else {
                 continue;
             };
+            if stroke.clip.as_ref().is_some_and(|s| !s.contains(px, py)) {
+                stroke.blocked = true;
+                continue;
+            }
             let Some(old) = cel.get_index(index) else {
                 continue;
             };
@@ -527,7 +569,9 @@ impl Editor {
         }
         let selection = self.doc.selection_shape();
         if selection.is_some_and(|s| !s.contains(pos.0, pos.1)) {
-            return Ok(()); // outside the selection nothing can be filled
+            // Outside the selection nothing can be filled.
+            self.missed_selection = true;
+            return Ok(());
         }
         let s = self.settings;
         let merged;

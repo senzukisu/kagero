@@ -10,6 +10,7 @@
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3a3d46)
 [![MIT License](https://img.shields.io/badge/license-MIT-75c7b5)](LICENSE)
 
+[**Website**](https://senzukisu.github.io/kagero/) ·
 [**Download**](https://github.com/senzukisu/kagero/releases/latest) ·
 [Documentation](docs/README.md) ·
 [What's new](CHANGELOG.md) ·
@@ -26,9 +27,9 @@ offline and needs no account.
 
 <div align="center">
 
-[![Kagero in 30 seconds: drawing a flame spirit, layers, onion skin, preview, export and themes](docs/images/promo.gif)](https://github.com/senzukisu/kagero/releases/download/v0.4.5/kagero-promo.mp4)
+[![A tour of Kagero: drawing a flame spirit, pixel text, layers, palettes, onion skin, preview, export and themes](docs/images/promo.gif)](https://github.com/senzukisu/kagero/releases/download/v0.5.0/kagero-promo.mp4)
 
-<sub>[Watch the video with sound](https://github.com/senzukisu/kagero/releases/download/v0.4.5/kagero-promo.mp4) (39 seconds)</sub>
+<sub>[Watch the video with sound](https://github.com/senzukisu/kagero/releases/download/v0.5.0/kagero-promo.mp4) (45 seconds)</sub>
 
 </div>
 
@@ -49,13 +50,14 @@ offline and needs no account.
 
 | | |
 |---|---|
-| **Draw** | Pencil, eraser, fill with tolerance, line, rectangle, ellipse, polygon · square, round and custom brushes · symmetry · dithering · a pixel-exact canvas at any zoom and display scale |
-| **Select** | Rectangle, lasso and magic wand · add, subtract, intersect, invert · move, copy, flip and rotate the exact shape |
+| **Draw** | Pencil, eraser, fill with tolerance, line, rectangle, ellipse, polygon · square, round and your own saved brushes · symmetry · dithering · a pixel-exact canvas at any zoom and display scale |
+| **Write** | Pixel text in Latin and Cyrillic · three built-in pixel fonts, or any `.ttf` and `.otf` · outline, alignment, spacing |
+| **Select** | Rectangle, lasso and magic wand · add, subtract, intersect, invert · move, copy, flip and rotate the exact shape · every tool stays inside it |
 | **Layers** | Live thumbnails · opacity, lock, alpha lock, duplicate, merge down · canvas size and crop for all layers and frames |
-| **Color** | Palettes with GIMP `.gpl` and HEX files · HEX/RGBA entry · convert an image to a palette |
+| **Color** | [Palettes from the website](https://senzukisu.github.io/kagero/#palettes) with one click · GIMP `.gpl` and HEX files · HEX/RGBA entry · convert an image to a palette |
 | **Animate** | Frames with their own timing · live timeline thumbnails · real-time preview · onion skin · frame tags to loop and export parts |
 | **Export** | PNG, JPEG, WebP · animated GIF and WebP · sprite sheets (grid or packed) with JSON metadata · pixel-sharp scaling, automatically enlarged for small sprites |
-| **Comfort** | Autosave with crash recovery · undo for everything · custom shortcuts · themes · touchpad pan and pinch zoom |
+| **Comfort** | Pen pressure, touchpad and touchscreen gestures · autosave with crash recovery · undo for everything · custom shortcuts · command search · themes |
 | **Extend** | Plugins written in Lua, running in a sandbox |
 
 Everything works offline. Updates (signed and verified) and Discord Rich Presence are
@@ -79,7 +81,8 @@ certificate; the release files are signed with [minisign](kagero.pub) instead.
 
 ## Documentation
 
-Everything is in the [`docs/`](docs/README.md) folder and reads right here on GitHub.
+The [Kagero website](https://senzukisu.github.io/kagero/) has the tour, the palettes and the download. Everything in
+detail is in the [`docs/`](docs/README.md) folder and reads right here on GitHub.
 Start with the **[documentation home](docs/README.md)**, or jump in:
 
 - **Start:** [Install & update](docs/getting-started/installation.md) ·
@@ -113,4 +116,4 @@ font are released under the [MIT License](LICENSE); third-party components are l
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Kagero is not affiliated with
 Aseprite, Igara Studio or Discord.
 
-<div align="center"><sub>© 2026 Kagi Studio</sub></div>
+<div align="center"><sub>© 2026 Kagi Studio · <a href="https://senzukisu.github.io/kagero/">senzukisu.github.io/kagero</a></sub></div>

@@ -185,6 +185,12 @@ pub fn show(
                 Command::ImportPalette,
             );
             item(ui, "Export Palette…", true, Command::ExportPalette);
+            item(
+                ui,
+                "Get Palettes from the Website…",
+                true,
+                Command::OpenPalettesSite,
+            );
             ui.separator();
             item(ui, "Restore Built-in Palettes", true, Command::ResetPalette);
         })

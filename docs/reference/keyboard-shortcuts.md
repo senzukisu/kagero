@@ -23,6 +23,7 @@ keys.
 | <kbd>H</kbd> or hold <kbd>Space</kbd> | Pan |
 | <kbd>M</kbd> · <kbd>Q</kbd> · <kbd>W</kbd> | Rectangle Select · Lasso · Magic Wand |
 | <kbd>C</kbd> | Crop (<kbd>Enter</kbd> crops) |
+| <kbd>T</kbd> | Text (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> places it, <kbd>Esc</kbd> discards it) |
 | <kbd>X</kbd> | Swap primary and secondary colors |
 
 ## Edit & selection
@@ -34,7 +35,7 @@ keys.
 | <kbd>Ctrl</kbd>+<kbd>A</kbd> · <kbd>Esc</kbd> | Select all · deselect (Esc also cancels a stroke, a polygon or the crop frame, stops the preview, or stops a plugin) |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Invert the selection |
 | <kbd>Shift</kbd> · <kbd>Alt</kbd> · <kbd>Shift</kbd>+<kbd>Alt</kbd> while selecting | Add · subtract · intersect |
-| <kbd>Ctrl</kbd>+<kbd>B</kbd> | Use the selection as a brush |
+| <kbd>Ctrl</kbd>+<kbd>B</kbd> | Use the selection as a brush, and keep it |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd> | Canvas size |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> · <kbd>Ctrl</kbd>+<kbd>X</kbd> · <kbd>Ctrl</kbd>+<kbd>V</kbd> | Copy · cut · paste |
 | <kbd>Delete</kbd> | Clear the selected pixels |
@@ -52,7 +53,7 @@ Flip and rotate work on the selection, or on the whole layer when nothing is sel
 | Mouse wheel · <kbd>+</kbd> / <kbd>−</kbd> | Zoom |
 | <kbd>1</kbd> · <kbd>0</kbd> | Actual size · fit to window |
 | <kbd>Home</kbd> | Center the canvas |
-| <kbd>Ctrl</kbd>+<kbd>G</kbd> | Pixel grid |
+| <kbd>Ctrl</kbd>+<kbd>G</kbd> · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> | Pixel grid · custom grid |
 | <kbd>F7</kbd> · <kbd>F8</kbd> | Timeline · colors & layers panel |
 
 ## Animation
@@ -86,3 +87,4 @@ Flip and rotate work on the selection, or on the whole layer when nothing is sel
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Export dialog |
 | <kbd>Ctrl</kbd>+<kbd>W</kbd> | Close the document |
 | <kbd>Ctrl</kbd>+<kbd>,</kbd> | Settings |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Find a command |

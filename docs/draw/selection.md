@@ -38,13 +38,13 @@ overrides the button.
 | Select all | <kbd>Ctrl</kbd>+<kbd>A</kbd> |
 | Invert selection | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> |
 | Deselect | <kbd>Esc</kbd> |
-| Move only the outline | <kbd>Ctrl</kbd>+drag inside the selection (Rectangle Select) |
+| Move only the outline | <kbd>Ctrl</kbd>+drag inside the selection |
 
 ## Work with the selected pixels
 
 | Action | How |
 |--------|-----|
-| Move | Drag inside the selection with Rectangle Select, or use the arrow keys (<kbd>Shift</kbd>: 10 px) |
+| Move | Drag inside the selection with any selection tool, or use the arrow keys (<kbd>Shift</kbd>: 10 px) |
 | Copy · cut | <kbd>Ctrl</kbd>+<kbd>C</kbd> · <kbd>Ctrl</kbd>+<kbd>X</kbd> |
 | Paste | <kbd>Ctrl</kbd>+<kbd>V</kbd>: at the original place, kept inside the image. The pasted pixels become the selection, with their shape. |
 | Clear | <kbd>Delete</kbd> makes the selected pixels transparent |
@@ -59,7 +59,8 @@ overrides the button.
 * Rotating keeps the selection's center; parts outside the image are cut off.
 * Only the active layer of the current frame changes.
 * Every action is **one undo step**, and undo restores the selection too.
-* Fill stays inside the selection. Pencil and the shape tools don't (yet).
+* Every drawing tool stays inside the selection. If nothing happens when you draw, look for
+  a forgotten selection and press <kbd>Esc</kbd>.
 
 > [!NOTE]
 > The selection is never saved in the project. The clipboard lives inside Kagero: it

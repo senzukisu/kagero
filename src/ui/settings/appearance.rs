@@ -1,12 +1,71 @@
-//! Settings → Themes: built-in and imported color themes, previewed live.
+//! Settings → Appearance: size, motion and color themes.
 
-use egui::{Color32, RichText, Sense, Vec2};
+use egui::{RichText, Sense, Vec2};
 
-use super::{hint, section, SettingsAction, SettingsView};
+use super::rows::Rows;
+use super::{hint, SettingsAction, SettingsView};
+use crate::config::{Config, INTERFACE_SCALES};
 use crate::theme;
 use crate::themes::Theme;
+use crate::ui::dialogs::accent_button;
 
-pub fn show(ui: &mut egui::Ui, view: &SettingsView, actions: &mut Vec<SettingsAction>) {
+pub fn show(
+    rows: &mut Rows<'_>,
+    config: &mut Config,
+    view: &SettingsView,
+    actions: &mut Vec<SettingsAction>,
+) {
+    rows.section("Interface");
+    let scale = &mut config.ui.scale_percent;
+    rows.row(
+        "Interface size",
+        "On top of the display scale of Windows. The canvas stays sharp at every size.",
+        |ui| {
+            let mut changed = false;
+            egui::ComboBox::from_id_salt("interface-scale")
+                .selected_text(format!("{scale}%"))
+                .show_ui(ui, |ui| {
+                    for s in INTERFACE_SCALES {
+                        changed |= ui.selectable_value(scale, s, format!("{s}%")).changed();
+                    }
+                });
+            changed
+        },
+    );
+    rows.toggle(
+        &mut config.ui.reduce_motion,
+        "Reduce motion",
+        "Stops the moving selection outline, the pulsing preview light and eased transitions.",
+    );
+
+    rows.section("Themes");
+    if rows.is_search() {
+        rows.row(
+            "Color theme",
+            "Change Kagero's colors or import your own theme.",
+            |ui| {
+                if ui.button("Show Themes").clicked() {
+                    actions.push(SettingsAction::ShowThemes);
+                }
+                false
+            },
+        );
+        return;
+    }
+    rows.note("");
+    let ui = &mut *rows.ui;
+    let shown = view.theme_preview.as_deref().unwrap_or(&view.current_theme);
+    let width = (ui.available_width() - 8.0) / 2.0;
+    for pair in view.themes.chunks(2) {
+        ui.horizontal_top(|ui| {
+            for t in pair {
+                let current = t.name == view.current_theme;
+                card(ui, t, width, current, t.name == shown, actions);
+            }
+        });
+        ui.add_space(4.0);
+    }
+    // Below the cards, so they stay under the pointer when a preview starts.
     if let Some(name) = &view.theme_preview {
         egui::Frame::new()
             .fill(theme::ember_deep())
@@ -22,59 +81,29 @@ pub fn show(ui: &mut egui::Ui, view: &SettingsView, actions: &mut Vec<SettingsAc
                         if ui.button("Revert").clicked() {
                             actions.push(SettingsAction::RevertTheme);
                         }
-                        if ui
-                            .add(super::super::dialogs::accent_button("Keep This Theme"))
-                            .clicked()
-                        {
+                        if ui.add(accent_button("Keep This Theme")).clicked() {
                             actions.push(SettingsAction::KeepTheme);
                         }
                     });
                 });
             });
-        hint(
-            ui,
-            "Closing Settings without keeping it goes back to your theme.",
-        );
-    }
-
-    section(ui, "Themes");
-    let shown = view.theme_preview.as_deref().unwrap_or(&view.current_theme);
-    let width = (ui.available_width() - 8.0) / 2.0;
-    for pair in view.themes.chunks(2) {
-        ui.horizontal_top(|ui| {
-            for t in pair {
-                card(
-                    ui,
-                    t,
-                    width,
-                    t.name == view.current_theme,
-                    t.name == shown,
-                    actions,
-                );
-            }
-        });
         ui.add_space(4.0);
     }
-
-    section(ui, "Your themes");
     ui.horizontal(|ui| {
-        if ui.button("Import Theme…").clicked() {
-            actions.push(SettingsAction::ImportTheme);
-        }
-        if ui.button("Open Themes Folder").clicked() {
-            actions.push(SettingsAction::OpenThemesFolder);
-        }
-        if ui
-            .button("Reload")
-            .on_hover_text("Read the themes folder again")
-            .clicked()
-        {
-            actions.push(SettingsAction::ReloadThemes);
+        for (text, action) in [
+            ("Import Theme…", SettingsAction::ImportTheme),
+            ("Open Themes Folder", SettingsAction::OpenThemesFolder),
+            ("Reload", SettingsAction::ReloadThemes),
+        ] {
+            if ui.button(text).clicked() {
+                actions.push(action);
+            }
         }
     });
     hint(
         ui,
-        "A theme is a small JSON file (format \"kagero-theme\", version 1). Export a built-in theme to get a starting point. Themes with hard-to-read text are refused.",
+        "A theme is a small JSON file. Export a built-in one to get a starting point. Themes with \
+         hard-to-read text are refused.",
     );
     for (file, problem) in &view.theme_problems {
         ui.label(
@@ -94,9 +123,8 @@ fn card(
     actions: &mut Vec<SettingsAction>,
 ) {
     let c = t.colors;
-    let to = |c: Color32| c;
     egui::Frame::new()
-        .fill(to(c.panel))
+        .fill(c.panel)
         .stroke(egui::Stroke::new(
             if shown { 2.0_f32 } else { 1.0_f32 },
             if shown {
@@ -105,7 +133,7 @@ fn card(
                 theme::border()
             },
         ))
-        .inner_margin(egui::Margin::same(8))
+        .inner_margin(egui::Margin::same(if shown { 7 } else { 8 }))
         .show(ui, |ui| {
             // Stacked inside the card (the row of cards is horizontal).
             ui.vertical(|ui| {

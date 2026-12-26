@@ -2,6 +2,7 @@
 
 mod background;
 mod dialog_flow;
+mod extras;
 mod files;
 mod settings_actions;
 
@@ -14,7 +15,7 @@ use egui::{Frame, Margin, ViewportCommand};
 use crate::config::{Config, TIMELINE_MAX_HEIGHT, TIMELINE_MIN_HEIGHT};
 use crate::core::palette::{self as palettes, Palette};
 use crate::core::Document;
-use crate::editor::{display_name, Editor};
+use crate::editor::{display_name, Editor, ToolKind};
 use crate::export::{ExportKind, FrameSelection};
 use crate::file_io::palette as palette_io;
 use crate::file_io::{self, FileError};
@@ -28,6 +29,8 @@ use crate::ui::animation_preview::Player;
 use crate::ui::canvas::{CanvasOptions, CanvasView};
 use crate::ui::dialogs::{self, ConfirmChoice, NewDocumentResult, NewDocumentState, UnsavedChoice};
 use crate::ui::export_dialog::{ExportDialog, ExportDialogAction};
+use crate::ui::extra_windows;
+use crate::ui::finder::Finder;
 use crate::ui::layers::RenameState;
 use crate::ui::menu::MenuState;
 use crate::ui::palette::PaletteRename;
@@ -35,6 +38,7 @@ use crate::ui::settings::{SettingsAction, SettingsTab, SettingsView, SettingsWin
 use crate::ui::shortcuts::KeyContext;
 use crate::ui::status::{MessageKind, StatusMessage};
 use crate::ui::timeline::{Timeline, TimelineSettings, HEADER_HEIGHT};
+use crate::ui::tool_options::ToolContext;
 use crate::ui::{home, layers, menu, palette, shortcuts, status, tool_options, toolbar, Command};
 
 /// How often automatic update checks are considered (the interval itself is hours).
@@ -68,6 +72,7 @@ enum Dialog {
     Tag(dialogs::TagState),
     ConvertPalette(dialogs::ConvertPaletteState),
     ConfirmDeleteFrame(usize),
+    Brushes,
 }
 
 pub struct KageroApp {
@@ -101,6 +106,14 @@ pub struct KageroApp {
     /// While a theme is previewed in Settings: the one being shown.
     theme_preview: Option<String>,
     plugins: crate::plugins::PluginStore,
+    fonts: crate::fonts::FontStore,
+    finder: Finder,
+    /// The picture in the experimental reference window.
+    reference: Option<extra_windows::Reference>,
+    /// Links from the website, sent by a second Kagero that Windows started.
+    links: Option<std::sync::mpsc::Receiver<String>>,
+    /// This copy is the one that opens links from the website.
+    opens_links: bool,
     /// A plugin command running in the background, with the layer it works on.
     plugin_job: Option<(
         crate::plugins::PluginJob,
@@ -117,6 +130,8 @@ pub struct KageroApp {
 impl KageroApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::apply(&cc.egui_ctx);
+        // The size of the interface is a setting; Ctrl+plus belongs to the canvas.
+        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let config_path = Config::default_path();
         let config = config_path.as_deref().map(Config::load).unwrap_or_default();
         let recovery = crate::services::recovery::Recovery::start(
@@ -129,6 +144,14 @@ impl KageroApp {
         if let Ok(dir) = crate::services::update_installer::install_dir() {
             crate::services::setup::refresh_registration(&dir, crate::APP_VERSION);
         }
+        let _ = std::thread::Builder::new()
+            .name("kagero-clean-up".into())
+            .spawn(|| {
+                update_installer::clean_work_root(
+                    &update_installer::work_root(),
+                    Duration::from_secs(24 * 60 * 60),
+                );
+            });
         let themes =
             crate::themes::ThemeStore::load(Config::default_dir().map(|d| d.join("themes")));
         let colors = themes
@@ -169,6 +192,11 @@ impl KageroApp {
             plugins: crate::plugins::PluginStore::load(
                 Config::default_dir().map(|d| d.join("plugins")),
             ),
+            fonts: crate::fonts::FontStore::new(Config::default_dir().map(|d| d.join("fonts"))),
+            finder: Finder::default(),
+            reference: None,
+            links: None,
+            opens_links: false,
             plugin_job: None,
             status: None,
             rename: None,
@@ -188,6 +216,11 @@ impl KageroApp {
     /// Opens a `.kgr` or `.png` given on the command line.
     pub fn open_on_start(&mut self, path: PathBuf) {
         self.open_path(&path);
+    }
+
+    /// Receives links from the website while this window is open.
+    pub fn receive_links(&mut self, links: std::sync::mpsc::Receiver<String>) {
+        self.links = Some(links);
     }
 
     // ------------------------------------------------------------ messages
@@ -289,8 +322,7 @@ impl KageroApp {
                     );
                     return;
                 }
-                match update_installer::launch_install(&package.path, &release.version.to_string())
-                {
+                match update_installer::launch_install(&package.path, &package.sha256) {
                     Ok(()) => {
                         tracing::info!("installing Kagero {}", release.version);
                         self.exit(ctx);
@@ -319,7 +351,73 @@ impl KageroApp {
     // ------------------------------------------------------------ commands
 
     fn execute(&mut self, ctx: &egui::Context, command: Command) {
+        // Text being typed becomes part of the image before anything else happens to it.
+        if !keeps_text(&command) && !self.place_text() {
+            return;
+        }
         match command {
+            Command::PlaceText => {
+                self.place_text();
+            }
+            Command::CancelText => {
+                if let Some(editor) = &mut self.editor {
+                    editor.text = None;
+                }
+            }
+            Command::LoadFont => self.load_font(),
+            Command::SelectBrush(i) => {
+                let brush = self.config.brushes.get(i).and_then(|b| b.brush());
+                if let (Some(editor), Some(brush)) = (&mut self.editor, brush) {
+                    editor.custom_brush = Some(brush);
+                    editor.settings.brush_shape = crate::core::raster::BrushShape::Custom;
+                    if !editor.tool.uses_brush_size() {
+                        editor.set_tool(ToolKind::Pencil);
+                    }
+                }
+            }
+            Command::RenameBrush(i, name) => {
+                if let Some(b) = self.config.brushes.get_mut(i) {
+                    b.name = palettes::sanitize_name(&name);
+                    self.schedule_config_save();
+                }
+            }
+            Command::DeleteBrush(i) => {
+                if i < self.config.brushes.len() {
+                    self.config.brushes.remove(i);
+                    self.schedule_config_save();
+                }
+            }
+            Command::ManageBrushes => self.dialog = Some(Dialog::Brushes),
+            Command::ToggleCustomGrid => {
+                self.config.grid.enabled = !self.config.grid.enabled;
+                self.schedule_config_save();
+            }
+            Command::ToggleTiledView => {
+                self.config.experimental.tiled_view = !self.config.experimental.tiled_view;
+                self.schedule_config_save();
+            }
+            Command::TogglePreviewWindow => {
+                let x = &mut self.config.experimental;
+                x.preview_window = !x.preview_window;
+                self.schedule_config_save();
+            }
+            Command::ToggleReferenceWindow => {
+                let x = &mut self.config.experimental;
+                x.reference_window = !x.reference_window;
+                self.schedule_config_save();
+            }
+            Command::OpenReference => self.open_reference(ctx),
+            Command::FindCommand => self.finder.toggle(),
+            Command::OpenSettingsAgain => {
+                self.settings.open_last();
+                self.open_settings(self.settings.tab);
+            }
+            Command::OpenSite => open_url(ctx, release::SITE_URL.to_owned()),
+            Command::OpenPalettesSite => open_url(ctx, release::palettes_url()),
+            Command::OpenDocs => open_url(
+                ctx,
+                format!("{}/blob/main/docs/README.md", release::repository_url()),
+            ),
             Command::NewDocument => self.request(ctx, Pending::NewDocument),
             Command::Open => {
                 if let Some(path) = native::pick_open(self.start_dir().as_deref()) {
@@ -573,6 +671,8 @@ impl KageroApp {
         self.has_backup = update_installer::install_dir()
             .map(|d| update_installer::has_backup(&d))
             .unwrap_or(false);
+        self.opens_links =
+            update_installer::install_dir().is_ok_and(|d| crate::services::setup::opens_links(&d));
         self.settings.open_at(tab);
     }
 
@@ -771,7 +871,7 @@ impl KageroApp {
                 None => Err(crate::editor::EditError::NoSelection),
             },
             Command::SelectAll => {
-                editor.set_tool(crate::editor::ToolKind::Select);
+                editor.set_tool(ToolKind::Select);
                 editor.select_all();
                 Ok(())
             }
@@ -787,9 +887,20 @@ impl KageroApp {
                 let r = editor.brush_from_selection();
                 if r.is_ok() {
                     if !editor.tool.uses_brush_size() {
-                        editor.set_tool(crate::editor::ToolKind::Pencil);
+                        editor.set_tool(ToolKind::Pencil);
                     }
-                    self.info("The selection is now the brush (Brush: Custom)");
+                    let saved = editor
+                        .custom_brush
+                        .as_ref()
+                        .and_then(|b| self.config.add_brush(b));
+                    let text = match saved.and_then(|i| self.config.brushes.get(i)) {
+                        Some(b) => format!("The selection is now a brush: {}", b.name),
+                        None => "The brush library is full — this brush lasts until you \
+                                 close Kagero"
+                            .to_owned(),
+                    };
+                    self.schedule_config_save();
+                    self.info(text);
                 }
                 r
             }
@@ -806,7 +917,7 @@ impl KageroApp {
             Command::InvertSelection => {
                 editor.invert_selection();
                 if !editor.tool.selects() {
-                    editor.set_tool(crate::editor::ToolKind::Select);
+                    editor.set_tool(ToolKind::Select);
                 }
                 Ok(())
             }
@@ -823,7 +934,7 @@ impl KageroApp {
                     self.info("Nothing to paste — copy a selection first");
                     return;
                 }
-                editor.set_tool(crate::editor::ToolKind::Select);
+                editor.set_tool(ToolKind::Select);
                 editor.paste().map(|_| ())
             }
             Command::DeleteSelection => editor.delete_selection().map(|_| ()),
@@ -837,33 +948,43 @@ impl KageroApp {
         }
     }
 
-    // ------------------------------------------------------------ services
-
     // ------------------------------------------------------------ input
 
-    fn collect_shortcuts(&mut self, ctx: &egui::Context, commands: &mut Vec<Command>) {
-        let keys = self
-            .editor
+    fn key_context(&self) -> KeyContext {
+        self.editor
             .as_ref()
             .map_or(KeyContext::default(), |e| KeyContext {
                 active_layer: e.document().active_index(),
                 has_selection: e.selection().is_some(),
                 cropping: e.crop_rect.is_some(),
                 polygon: e.is_drawing_polygon(),
-            });
+                text: e.text.is_some(),
+            })
+    }
+
+    fn collect_shortcuts(&mut self, ctx: &egui::Context, commands: &mut Vec<Command>) {
+        let keys = self.key_context();
         let keymap = crate::ui::keymap::Keymap::from_overrides(&self.config.shortcuts);
         let (found, escape) = shortcuts::collect(ctx, &keymap, keys);
         commands.extend(found);
-        if escape {
+        // Esc closes an open list first, not the window it belongs to.
+        if escape && !ctx.memory(|m| m.any_popup_open()) {
             if let Some((job, _, _)) = &self.plugin_job {
                 job.cancel();
                 self.info("Stopping the plugin…");
+            } else if self.export.open {
+                // An export that is running keeps its window.
+                self.export.open = self.export.is_running();
+            } else if self.settings.open {
+                self.settings.open = false;
             } else if self.player.is_playing() {
                 self.stop_playback();
             } else if let Some(editor) = &mut self.editor {
                 if editor.is_stroking() {
                     editor.cancel_stroke();
                     self.info("Stroke canceled");
+                } else if editor.text.is_some() {
+                    editor.text = None;
                 } else if editor.crop_rect.is_some() {
                     editor.crop_rect = None;
                 } else if editor.selection().is_some() {
@@ -877,6 +998,7 @@ impl KageroApp {
         if !ctx.input(|i| i.viewport().close_requested()) || self.allow_close {
             return;
         }
+        self.place_text();
         if self.editor.as_ref().is_some_and(Editor::is_modified) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             if !matches!(self.dialog, Some(Dialog::Unsaved(_))) {
@@ -947,30 +1069,11 @@ impl KageroApp {
             .exact_height(crate::ui::title_bar::HEIGHT)
             .show_separator_line(false)
             .show(ctx, |ui| {
-                let plugin_commands: Vec<(String, String, String)> = self
-                    .plugins
-                    .plugins
-                    .iter()
-                    .filter(|p| p.is_valid() && self.config.plugins.enabled.contains(&p.id()))
-                    .filter_map(|p| p.manifest.as_ref())
-                    .flat_map(|m| {
-                        m.commands.iter().map(move |c| {
-                            (
-                                m.id.clone(),
-                                c.id.clone(),
-                                format!("{}: {}", m.name, c.title),
-                            )
-                        })
-                    })
-                    .collect();
+                let plugin_commands = self.plugin_commands();
                 let state = MenuState {
                     editor: self.editor.as_ref(),
-                    recent: &self.config.recent_files,
-                    show_grid: self.config.show_grid,
+                    config: &self.config,
                     playing,
-                    onion: self.config.onion.enabled,
-                    timeline_visible: self.config.ui.timeline_visible,
-                    side_panel_visible: self.config.ui.side_panel_visible,
                     keymap: &keymap,
                     plugin_commands: &plugin_commands,
                     plugin_running: self.plugin_job.is_some(),
@@ -983,7 +1086,17 @@ impl KageroApp {
                 .frame(bar(theme::panel()))
                 .exact_height(36.0)
                 .show(ctx, |ui| {
-                    tool_options::show(ui, editor, self.config.show_grid, commands);
+                    let context = ToolContext {
+                        show_grid: self.config.show_grid,
+                        fonts: match editor.tool {
+                            ToolKind::Text => self.fonts.all(),
+                            _ => &[],
+                        },
+                        brushes: &self.config.brushes,
+                        pen_seen: self.canvas.pen_seen(),
+                        drawing: &mut self.config.drawing,
+                    };
+                    tool_options::show(ui, editor, context, commands);
                 });
         }
 
@@ -1060,21 +1173,94 @@ impl KageroApp {
             playing,
             reduce_motion: self.config.ui.reduce_motion,
             tiled: self.config.experimental.tiled_view,
+            grid: self.config.grid,
+            input: self.config.input,
+            smoothing: self.config.experimental.smoothing,
         };
         if let Some(editor) = &mut self.editor {
-            editor.settings.pixel_perfect = self.config.experimental.pixel_perfect;
+            editor.settings.pixel_perfect = self.config.drawing.pixel_perfect;
+            editor.settings.pen_pressure = self.config.drawing.pen_pressure;
         }
         self.canvas.show_grid = self.config.show_grid;
         egui::CentralPanel::default()
             .frame(Frame::new().fill(theme::background()))
             .show(ctx, |ui| match &mut self.editor {
-                Some(editor) => canvas_error = self.canvas.show(ui, editor, options),
+                Some(editor) => {
+                    canvas_error = self.canvas.show(ui, editor, options, commands);
+                }
                 None => home::show(ui, &self.config.recent_files, commands),
             });
         if let Some(e) = canvas_error {
             self.status_error(capitalize(&e.to_string()));
         }
+        if self
+            .editor
+            .as_mut()
+            .is_some_and(Editor::take_missed_selection)
+        {
+            self.info("Only the selection can be painted — press Esc to deselect");
+        }
+        self.canvas_windows(ctx, commands);
     }
+}
+
+/// Commands that leave text being typed as it is: they only change the view, colors,
+/// settings or layer switches.
+fn keeps_text(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::PlaceText
+            | Command::CancelText
+            | Command::LoadFont
+            | Command::SwapColors
+            | Command::UseColor(_)
+            | Command::CopyHex(_)
+            | Command::AddPaletteColor
+            | Command::RemovePaletteColor(_)
+            | Command::MovePaletteColor(..)
+            | Command::SelectPalette(_)
+            | Command::NewPalette
+            | Command::DuplicatePalette
+            | Command::DeletePalette
+            | Command::RenamePalette(_)
+            | Command::ResetPalette
+            | Command::ImportPalette
+            | Command::ExportPalette
+            | Command::ToggleGrid
+            | Command::ToggleCustomGrid
+            | Command::ToggleTiledView
+            | Command::TogglePreviewWindow
+            | Command::ToggleReferenceWindow
+            | Command::OpenReference
+            | Command::ToggleTimeline
+            | Command::ToggleSidePanel
+            | Command::ToggleOnionSkin
+            | Command::CenterCanvas
+            | Command::FitCanvas
+            | Command::ZoomIn
+            | Command::ZoomOut
+            | Command::ZoomActual
+            | Command::SelectLayer(_)
+            | Command::ToggleLayerVisibility(_)
+            | Command::SetLayerProps(..)
+            | Command::PreviewLayerOpacity(..)
+            | Command::CommitLayerOpacity(..)
+            | Command::SettingsChanged
+            | Command::OpenSettings(_)
+            | Command::OpenSettingsAgain
+            | Command::FindCommand
+            | Command::CheckForUpdates
+            | Command::RemoveRecent(_)
+            | Command::OpenSite
+            | Command::OpenPalettesSite
+            | Command::OpenDocs
+            | Command::About
+            | Command::Licenses
+    )
+}
+
+fn open_url(ctx: &egui::Context, url: String) {
+    ctx.open_url(egui::OpenUrl::new_tab(url));
 }
 
 fn capitalize(s: &str) -> String {
@@ -1087,10 +1273,12 @@ fn capitalize(s: &str) -> String {
 
 impl eframe::App for KageroApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        ctx.set_zoom_factor(self.config.ui.scale_percent as f32 / 100.0);
         theme::sync_fonts(ctx, self.config.experimental.pixel_font);
         self.remember_window_state(ctx);
         self.handle_close_request(ctx);
         self.poll_updates();
+        self.poll_links(ctx);
 
         if let Some(editor) = &mut self.editor {
             self.player.tick(ctx, editor, &self.config.playback);
@@ -1098,10 +1286,16 @@ impl eframe::App for KageroApp {
 
         let mut commands = Vec::new();
         // No shortcuts while a dialog is open or a shortcut waits for its new key.
-        if self.dialog.is_none() && !self.settings.is_capturing() {
+        if self.dialog.is_none() && !self.settings.is_capturing() && !self.finder.open {
             self.collect_shortcuts(ctx, &mut commands);
         }
         self.panels(ctx, &mut commands);
+        if self.finder.open {
+            let keymap = crate::ui::keymap::Keymap::from_overrides(&self.config.shortcuts);
+            let (keys, plugins) = (self.key_context(), self.plugin_commands());
+            let has_doc = self.editor.is_some();
+            commands.extend(self.finder.show(ctx, &keymap, keys, has_doc, &plugins));
+        }
 
         if self.settings.open {
             let view = SettingsView {
@@ -1117,6 +1311,9 @@ impl eframe::App for KageroApp {
                 theme_preview: self.theme_preview.clone(),
                 theme_problems: self.themes.problems.clone(),
                 plugins: self.plugins.plugins.clone(),
+                keymap: crate::ui::keymap::Keymap::from_overrides(&self.config.shortcuts),
+                opens_links: self.opens_links,
+                links_unavailable: (!cfg!(windows)).then_some("Only available on Windows."),
             };
             for action in self.settings.show(ctx, &mut self.config, &view) {
                 self.execute_settings_action(ctx, action);

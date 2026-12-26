@@ -5,18 +5,39 @@ use std::path::Path;
 
 use kagero::app::KageroApp;
 use kagero::config::Config;
-use kagero::services::logging;
+use kagero::services::{links, logging};
 use kagero::ui::icons::logo_rgba;
 
 fn main() {
     // Before anything opens a file in the data folder.
     let moved = std::env::var_os("APPDATA").map(|a| Config::move_old_data(Path::new(&a)));
-    logging::init(Config::default_dir().as_deref());
+    let data_dir = Config::default_dir();
+    // A click on a palette on the website: hand it to the Kagero that is already open.
+    // This comes before the log, which would overwrite the one of the open window.
+    let argument = std::env::args_os().nth(1);
+    let link = argument
+        .as_ref()
+        .and_then(|a| a.to_str())
+        .filter(|a| links::is_link(a))
+        .map(str::to_owned);
+    let receiving = data_dir.as_deref().and_then(links::claim);
+    let mut not_handed_over = None;
+    if let (Some(link), None, Some(dir)) = (&link, &receiving, &data_dir) {
+        match links::hand_over(dir, link) {
+            Ok(()) => return,
+            Err(e) => not_handed_over = Some(e),
+        }
+    }
+
+    logging::init(data_dir.as_deref());
     tracing::info!("Kagero {} starting", kagero::APP_VERSION);
     match moved {
         Some(Ok(Some(dir))) => tracing::info!("moved Kagero's data to {}", dir.display()),
         Some(Err(e)) => tracing::warn!("could not move Kagero's data from OnibiLab: {e}"),
         _ => {}
+    }
+    if let Some(e) = not_handed_over {
+        tracing::warn!("could not hand the link over: {e}");
     }
 
     let (rgba, width, height) = logo_rgba(4);
@@ -46,8 +67,14 @@ fn main() {
         options,
         Box::new(|cc| {
             let mut app = KageroApp::new(cc);
-            // `kagero.exe path\to\file.kgr` (e.g. "Open with" in Explorer) opens it.
-            if let Some(path) = std::env::args_os().nth(1) {
+            if let Some(receiving) = receiving {
+                let ctx = cc.egui_ctx.clone();
+                app.receive_links(receiving.watch(move || ctx.request_repaint()));
+            }
+            if let Some(link) = &link {
+                app.open_link(link);
+            } else if let Some(path) = argument {
+                // `kagero.exe path\to\file.kgr`, for example "Open with" in Explorer.
                 app.open_on_start(std::path::PathBuf::from(path));
             }
             Ok(Box::new(app))

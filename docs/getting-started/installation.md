@@ -20,7 +20,8 @@ download `kagero-<version>-setup.exe`.
 Choose whether you want a **desktop shortcut** (a **Start menu** shortcut is added
 unless you turn it off), then click **Install**. Kagero is installed for your user
 account in `%LOCALAPPDATA%\Programs\Kagero` (**Change…** picks another folder). It
-appears in **Settings → Apps → Installed apps** with its icon.
+appears in **Settings → Apps → Installed apps** with its icon, and palette links on the
+[website](https://senzukisu.github.io/kagero/) open in it.
 
 If an older Kagero is in that folder, it is replaced and kept as the previous version,
 just like an update. Updates later install into the same folder automatically.
@@ -107,7 +108,7 @@ Each release has `SHA256SUMS.txt` and a minisign signature (`.minisig`).
 ### Checksum (PowerShell)
 
 ```powershell
-Get-FileHash .\kagero-0.4.5-setup.exe -Algorithm SHA256
+Get-FileHash .\kagero-0.5.0-setup.exe -Algorithm SHA256
 ```
 
 Compare the result with the line in `SHA256SUMS.txt`.
@@ -115,7 +116,7 @@ Compare the result with the line in `SHA256SUMS.txt`.
 ### Signature (rsign / minisign)
 
 ```powershell
-rsign verify kagero-0.4.5-setup.exe -P RWSXS+R3BCdmSx47V91P3O9sUYv3G3tdbivI9Dta7p0hSgnJqkRV8wDe
+rsign verify kagero-0.5.0-setup.exe -P RWSXS+R3BCdmSx47V91P3O9sUYv3G3tdbivI9Dta7p0hSgnJqkRV8wDe
 ```
 
 The public key is also in [`kagero.pub`](https://github.com/senzukisu/kagero/blob/main/kagero.pub).

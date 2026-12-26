@@ -1,6 +1,7 @@
 use egui::RichText;
 
-use super::{hint, section, status_line, toggle, SettingsAction, SettingsView};
+use super::rows::Rows;
+use super::{hint, section, status_line, SettingsAction, SettingsView};
 use crate::config::{Config, UPDATE_INTERVALS_HOURS};
 use crate::release;
 use crate::services::updater::{ReleaseInfo, UpdateStatus};
@@ -11,12 +12,7 @@ fn megabytes(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
 
-pub fn show(
-    ui: &mut egui::Ui,
-    config: &mut Config,
-    view: &SettingsView,
-    actions: &mut Vec<SettingsAction>,
-) {
+pub fn show(ui: &mut egui::Ui, view: &SettingsView, actions: &mut Vec<SettingsAction>) {
     section(ui, "Kagero");
     ui.label(
         RichText::new(format!(
@@ -142,39 +138,8 @@ pub fn show(
         actions.push(SettingsAction::CheckUpdates);
     }
 
-    section(ui, "Automatic checks");
-    let u = &mut config.updates;
-    let mut changed = false;
-    changed |= toggle(ui, &mut u.check_on_startup, "Check when Kagero starts");
-    changed |= toggle(
-        ui,
-        &mut u.periodic_check,
-        "Check periodically while running",
-    );
-    ui.horizontal(|ui| {
-        ui.label("Every");
-        egui::ComboBox::from_id_salt("update-interval")
-            .selected_text(format!("{} hours", u.interval_hours))
-            .show_ui(ui, |ui| {
-                for h in UPDATE_INTERVALS_HOURS {
-                    changed |= ui
-                        .selectable_value(&mut u.interval_hours, h, format!("{h} hours"))
-                        .changed();
-                }
-            });
-    });
-    changed |= toggle(
-        ui,
-        &mut u.include_prereleases,
-        "Include prereleases (betas)",
-    );
-    changed |= toggle(ui, &mut u.notify, "Tell me when an update is found");
-    if changed {
-        actions.push(SettingsAction::Save);
-    }
-
     if view.has_backup {
-        section(ui, "Recovery");
+        section(ui, "Previous version");
         hint(
             ui,
             "The version installed before the last update is kept as a backup.",
@@ -189,6 +154,39 @@ pub fn show(
             actions.push(SettingsAction::RestorePrevious);
         }
     }
+}
+
+/// When Kagero looks for updates by itself.
+pub fn options(rows: &mut Rows<'_>, config: &mut Config) {
+    let u = &mut config.updates;
+    rows.section("Automatic checks");
+    rows.toggle(&mut u.check_on_startup, "Check when Kagero starts", "");
+    rows.toggle(&mut u.periodic_check, "Check while Kagero is open", "");
+    if u.periodic_check {
+        rows.row("Check for updates every", "", |ui| {
+            let mut changed = false;
+            egui::ComboBox::from_id_salt("update-interval")
+                .selected_text(format!("{} hours", u.interval_hours))
+                .show_ui(ui, |ui| {
+                    for h in UPDATE_INTERVALS_HOURS {
+                        changed |= ui
+                            .selectable_value(&mut u.interval_hours, h, format!("{h} hours"))
+                            .changed();
+                    }
+                });
+            changed
+        });
+    }
+    rows.toggle(
+        &mut u.include_prereleases,
+        "Include prereleases",
+        "Every Kagero release is a beta for now; this adds the ones marked as prerelease on GitHub.",
+    );
+    rows.toggle(
+        &mut u.notify,
+        "Tell me when an update is found",
+        "A line in the status bar. Kagero never installs anything without asking.",
+    );
 }
 
 fn release_card(ui: &mut egui::Ui, info: &ReleaseInfo) {

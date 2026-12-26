@@ -11,10 +11,10 @@ const GAP: f32 = 2.0;
 const MARGIN: i8 = 6;
 /// Space taken by the line between two groups.
 const GROUP_GAP: f32 = 9.0;
-/// Tools in visual groups: freehand | fill & pick | shapes | navigation & selection.
+/// Tools in visual groups: freehand | fill, pick & text | shapes | navigation & selection.
 const GROUPS: [&[ToolKind]; 4] = [
     &[ToolKind::Pencil, ToolKind::Eraser],
-    &[ToolKind::Fill, ToolKind::Eyedropper],
+    &[ToolKind::Fill, ToolKind::Eyedropper, ToolKind::Text],
     &[
         ToolKind::Line,
         ToolKind::Rectangle,
